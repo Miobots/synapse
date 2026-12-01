@@ -1,181 +1,228 @@
-import { useState } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { ImageBackground, Pressable, ScrollView, Text, View } from 'react-native'
+import {
+  Battery,
+  CalendarDays,
+  Camera,
+  ChevronRight,
+  Gamepad2,
+  MapPin,
+  Phone,
+  Sprout,
+  Sun,
+  Waypoints,
+  Wifi,
+} from 'lucide-react-native'
 import { useTheme } from '../context/ThemeContext'
 import { font } from '../theme'
-import { Capability } from '../components/Capability'
-import { LinkHealth } from '../components/LinkHealth'
-import { StatusTile } from '../components/StatusTile'
-import { StalenessBanner } from '../components/StalenessBanner'
-import { useCapabilities, type LiveLink } from '../capabilities/hooks'
+import { DemoStamp, SectionHeading, SurfaceCard } from '../components/DesignPrimitives'
+import type { LiveLink } from '../capabilities/hooks'
 import { useRobotStatus } from '../status/hooks'
-import type { CapabilitySources } from '../capabilities/merge'
-import type { RobotStatusSnapshot } from '../status/types'
-import { HeartCapabilities, BrainCapabilities, type CapabilityStatus } from '../protocol'
+import type { Screen } from '../types'
 
-/**
- * Fixtures for the four presence combinations (S1.2's exit check), kept so the demo can be shown
- * without a robot on the bench. `live` is the default — the fixtures are an override, not the
- * source, which is the distinction that was missing before.
- */
-type Combo = 'live' | 'both-fresh' | 'heart-only' | 'brain-only' | 'none'
+const QUICK_ACTIONS = [
+  { label: 'Drive', screen: 'drive' as Screen, Icon: Gamepad2, color: '#DFE8FA' },
+  { label: 'Camera', screen: 'camera' as Screen, Icon: Camera, color: '#DDEEE0' },
+  { label: 'Call', screen: 'call' as Screen, Icon: Phone, color: '#E8E2F3' },
+  { label: 'Remind', screen: 'schedule' as Screen, Icon: CalendarDays, color: '#F9EAB0' },
+]
 
-const HEART_HALF: Record<string, CapabilityStatus> = {
-  [HeartCapabilities.DRIVING]: { state: 'available' },
-  [HeartCapabilities.DOCKING]: { state: 'unavailable', reason: 'no dock in the map yet' },
-  [HeartCapabilities.RECORDING]: { state: 'available' },
-  [HeartCapabilities.LOCAL_VOICE]: { state: 'degraded', note: 'offline — simple phrasing only' },
-  [HeartCapabilities.ROBOT_HEALTH]: { state: 'available' },
-}
-
-const BRAIN_HALF: Record<string, CapabilityStatus> = {
-  [BrainCapabilities.SMART_HOME]: { state: 'available' },
-  [BrainCapabilities.LAPTOP_DAEMON]: { state: 'unavailable', reason: 'laptop daemon not running' },
-  [BrainCapabilities.MEMORY]: { state: 'available' },
-}
-
-const BOTH_HALVES = { ...HEART_HALF, ...BRAIN_HALF }
-
-const FIXTURES: Record<Exclude<Combo, 'live'>, CapabilitySources> = {
-  'both-fresh': {
-    heart: { fresh: true, lastSeenAtMs: Date.now() },
-    brain: { fresh: true, lastSeenAtMs: Date.now() },
-    capabilities: BOTH_HALVES,
-  },
-  'heart-only': {
-    heart: { fresh: true, lastSeenAtMs: Date.now() },
-    brain: { fresh: false },
-    capabilities: BOTH_HALVES,
-  },
-  'brain-only': {
-    heart: { fresh: false },
-    brain: { fresh: true, lastSeenAtMs: Date.now() },
-    capabilities: BOTH_HALVES,
-  },
-  none: { heart: { fresh: false }, brain: { fresh: false }, capabilities: BOTH_HALVES },
-}
-
-const STATUS_BY_COMBO: Partial<Record<Combo, RobotStatusSnapshot>> = {
-  'both-fresh': { batteryPct: 84, isCharging: true, room: 'Kitchen', activity: 'Docking', health: 'ok' },
-  'heart-only': { batteryPct: 84, isCharging: false, room: 'Kitchen', activity: 'Idle', health: 'ok' },
-}
-
-const COMBO_LABEL: Record<Combo, string> = {
-  live: 'Live',
-  'both-fresh': 'Both',
-  'heart-only': 'Robot only',
-  'brain-only': 'Brain only',
-  none: 'None',
-}
-
-export function HomeScreen({ live }: { live: LiveLink }) {
+export function HomeScreen({
+  live,
+  previewMode,
+  onNavigate,
+}: {
+  live: LiveLink
+  previewMode: boolean
+  onNavigate: (screen: Screen) => void
+}) {
   const { theme: C } = useTheme()
-  const [combo, setCombo] = useState<Combo>('live')
-
-  const sources = combo === 'live' ? live : FIXTURES[combo]
-
-  const { items, missing, lastSeenAtMs } = useCapabilities(sources)
-
-  // Battery is real telemetry; room, activity and health stay unknown until their publishers exist.
-  const { tiles, links } = useRobotStatus({
+  const { tiles } = useRobotStatus({
     heart: {
-      fresh: sources.heart.fresh,
-      snapshot: combo === 'live' && live.battery ? { batteryPct: live.battery.percentage, isCharging: live.battery.is_charging } : STATUS_BY_COMBO[combo],
-      snapshotFresh: combo === 'live' ? live.batteryFresh : sources.heart.fresh,
-      lastSeenAtMs: combo === 'live' ? live.batteryAtMs : sources.heart.lastSeenAtMs,
+      fresh: live.heart.fresh,
+      snapshot: live.battery
+        ? { batteryPct: live.battery.percentage, isCharging: live.battery.is_charging }
+        : undefined,
+      snapshotFresh: live.batteryFresh,
+      lastSeenAtMs: live.batteryAtMs,
     },
     brain: {
-      fresh: sources.brain.fresh,
-      lastSeenAtMs: sources.brain.lastSeenAtMs,
+      fresh: live.brain.fresh,
+      lastSeenAtMs: live.brain.lastSeenAtMs,
     },
-    laptops: combo === 'live'
-      ? { paired: live.pairedDevices.length, online: live.pairedDevices.filter((d) => d.online).length }
-      : undefined,
+    laptops: {
+      paired: live.pairedDevices.length,
+      online: live.pairedDevices.filter((device) => device.online).length,
+    },
   })
 
-  // TASKS.md S1.2, row 4: both halves gone -> last-known everything, with a staleness banner.
-  const showBanner = missing.heart && missing.brain
+  const batteryTile = tiles.find((tile) => tile.id === 'battery')
+  const battery = batteryTile?.value ?? 'Unknown'
+  const batteryLabel = previewMode
+    ? '82%'
+    : batteryTile && !batteryTile.fresh && battery !== 'Unknown'
+      ? `Cached · ${battery}`
+      : battery
+  const room = tiles.find((tile) => tile.id === 'room')?.value ?? 'Unknown'
+  const activity = tiles.find((tile) => tile.id === 'activity')?.value ?? 'Unknown'
+  const heroStatus = previewMode
+    ? 'Mio is resting'
+    : activity === 'Unknown'
+      ? 'Waiting for Mio to report status'
+      : `Mio ${activity.toLowerCase()}`
+  const connectionDetail = previewMode
+    ? 'Sample · Brain online · Mio online'
+    : live.status === 'connecting'
+      ? 'Connecting to the Brain'
+      : live.status !== 'connected'
+        ? 'Brain offline'
+        : `Brain ${live.brain.fresh ? 'online' : 'awaiting updates'} · Mio ${live.heart.fresh ? 'online' : 'awaiting updates'}`
+  const today = new Date().toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  })
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView contentContainerStyle={{ gap: 16, padding: 20 }}>
-        <Text style={{ color: C.text, fontSize: 16, ...font(700) }}>Status</Text>
-
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-          {tiles.map((tile) => (
-            <StatusTile
-              key={tile.id}
-              label={tile.label}
-              value={tile.value}
-              fresh={tile.fresh}
-              lastSeenAtMs={tile.lastSeenAtMs}
-              tone={tile.tone}
-            />
-          ))}
+      <ScrollView contentContainerStyle={{ gap: 22, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 28 }}>
+        <View style={{ gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Sun size={15} color="#A77B1A" />
+            <Text style={{ color: C.muted, fontSize: 13, ...font(600) }}>{today}</Text>
+          </View>
+          <Text style={{ color: C.text, fontSize: 29, letterSpacing: -0.8, ...font(700) }}>
+            {previewMode ? 'Good morning, Amina.' : 'Good morning.'}
+          </Text>
         </View>
 
-        <LinkHealth links={links} />
-
-        <View style={{ height: 1, backgroundColor: C.border }} />
-
-        <Text style={{ color: C.text, fontSize: 16, ...font(700) }}>Capabilities</Text>
-
-        {showBanner && <StalenessBanner lastSeenAtMs={lastSeenAtMs} />}
-
-        {items.length === 0 && (
-          <Text style={{ color: C.muted, fontSize: 13, ...font(500) }}>
-            {combo === 'live'
-              ? 'Waiting for the robot to say what it can do…'
-              : 'No capabilities published.'}
-          </Text>
-        )}
-
-        {items.map((item) => (
-          <Capability
-            key={item.id}
-            name={item.label}
-            title={item.action}
-            state={item.state}
-          />
-        ))}
-      </ScrollView>
-
-      {__DEV__ && (
-        <View
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open Mio map"
+          onPress={() => onNavigate('map')}
           style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: 8,
-            paddingHorizontal: 12,
-            paddingVertical: 10,
-            borderTopWidth: 1,
-            borderTopColor: C.border,
-            backgroundColor: C.surface,
+            overflow: 'hidden',
+            borderRadius: 24,
+            borderWidth: 1,
+            borderColor: '#BCC9EF',
+            backgroundColor: '#E4E9FB',
           }}
         >
-          {(Object.keys(COMBO_LABEL) as Combo[]).map((c) => (
-            <Pressable
-              key={c}
-              onPress={() => setCombo(c)}
-              style={{
-                borderRadius: 8,
-                paddingVertical: 6,
-                paddingHorizontal: 10,
-                backgroundColor: combo === c ? C.primary : C.card,
-              }}
-            >
-              <Text
+          <ImageBackground
+            source={require('../../assets/home-hero.webp')}
+            resizeMode="cover"
+            style={{ aspectRatio: 1.53, justifyContent: 'space-between', padding: 12 }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View style={{ backgroundColor: '#FFFFFFF2', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 }}>
+                <Text style={{ color: '#263141', fontSize: 11, ...font(700) }}>
+                  ● {previewMode ? 'Mio online · demo' : live.heart.fresh ? 'Mio online' : 'Mio offline'}
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FFFFFFF2', borderRadius: 20, paddingHorizontal: 9, paddingVertical: 5 }}>
+                <Battery size={13} color="#344775" />
+                <Text style={{ color: '#263141', fontSize: 11, ...font(700) }}>{batteryLabel}</Text>
+              </View>
+            </View>
+            <DemoStamp label={previewMode ? 'SAMPLE STATUS' : 'ILLUSTRATION'} />
+          </ImageBackground>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 15 }}>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={{ color: '#263858', fontSize: 20, ...font(700) }}>{heroStatus}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <MapPin size={13} color="#637496" />
+                <Text style={{ color: '#637496', fontSize: 12, ...font(500) }}>
+                  {previewMode ? 'Living room' : room === 'Unknown' ? 'Room unknown' : room}
+                </Text>
+              </View>
+            </View>
+            <View style={{ width: 38, height: 38, borderRadius: 20, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: C.primary, fontSize: 20, ...font(600) }}>↗</Text>
+            </View>
+          </View>
+        </Pressable>
+
+        <View style={{ gap: 12 }}>
+          <SectionHeading title="Quick actions" />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {QUICK_ACTIONS.map(({ label, screen, Icon, color }) => (
+              <Pressable
+                key={label}
+                onPress={() => onNavigate(screen)}
+                accessibilityRole="button"
                 style={{
-                  color: combo === c ? '#FFFFFF' : C.text,
-                  fontSize: 12,
-                  ...font(600),
+                  flex: 1,
+                  minHeight: 76,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 7,
+                  borderRadius: 17,
+                  backgroundColor: color,
                 }}
               >
-                {COMBO_LABEL[c]}
-              </Text>
-            </Pressable>
-          ))}
+                <Icon size={21} color={C.text} />
+                <Text style={{ color: C.text, fontSize: 11, ...font(600) }}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
         </View>
-      )}
+
+        <View style={{ gap: 12 }}>
+          <SectionHeading title="Coming up" action="Schedule" onPress={() => onNavigate('schedule')} />
+          <SurfaceCard style={{ padding: 0, overflow: 'hidden', gap: 0 }}>
+            <ScheduleRow title="Water the plants" detail="Every day · Amina" time="10:30 AM" color="#F9EAB0" Icon={Sprout} />
+            <View style={{ height: 1, backgroundColor: C.border, marginLeft: 16 }} />
+            <ScheduleRow title="Evening patrol" detail="Every day · Household" time="7:00 PM" color="#E8E2F3" Icon={Waypoints} />
+            <View style={{ paddingHorizontal: 14, paddingBottom: 12 }}>
+              <DemoStamp label="SAMPLE SCHEDULE" />
+            </View>
+          </SurfaceCard>
+        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Connection details. Open Robot."
+          onPress={() => onNavigate('robot')}
+        >
+          <SurfaceCard style={{ padding: 14 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Wifi size={20} color={C.primary} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={{ color: C.text, fontSize: 14, ...font(600) }}>Connection details</Text>
+                <Text style={{ color: C.muted, fontSize: 12, ...font(500) }}>{connectionDetail}</Text>
+              </View>
+              <ChevronRight size={18} color={C.muted} />
+            </View>
+          </SurfaceCard>
+        </Pressable>
+      </ScrollView>
+    </View>
+  )
+}
+
+function ScheduleRow({
+  title,
+  detail,
+  time,
+  color,
+  Icon,
+}: {
+  title: string
+  detail: string
+  time: string
+  color: string
+  Icon: typeof Sprout
+}) {
+  const { theme: C } = useTheme()
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}>
+      <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: color }}>
+        <Icon size={19} color={C.text} />
+      </View>
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text style={{ color: C.text, fontSize: 14, ...font(600) }}>{title}</Text>
+        <Text style={{ color: C.muted, fontSize: 11, ...font(500) }}>{detail}</Text>
+      </View>
+      <Text style={{ color: C.text, fontSize: 11, ...font(600) }}>{time}</Text>
     </View>
   )
 }

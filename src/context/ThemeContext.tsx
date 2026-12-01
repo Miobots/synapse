@@ -10,7 +10,7 @@ interface ThemeCtx {
 const Ctx = createContext<ThemeCtx>({ theme: DARK, isDark: true, setIsDark: () => {} })
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [isDark, setIsDark] = useState(true)
+  const [isDark, setIsDark] = useState(false)
   return (
     <Ctx.Provider value={{ theme: isDark ? DARK : LIGHT, isDark, setIsDark }}>
       {children}

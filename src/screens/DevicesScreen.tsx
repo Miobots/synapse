@@ -1,17 +1,28 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { View, Text, TextInput, Pressable, ScrollView, Switch } from 'react-native'
-import { Topics, type AuditView } from '@miobots/protocol'
-import { auditLine, chainBanner } from '../approvals/format'
+import { Topics } from '@miobots/protocol'
+import { DemoStamp, SectionHeading, SurfaceCard } from '../components/DesignPrimitives'
 import { useTheme } from '../context/ThemeContext'
 import { font } from '../theme'
 import type { LiveLink } from '../capabilities/hooks'
 import { pairingCode } from '../pairing/code'
+import type { Screen } from '../types'
 
 /**
  * Pair a laptop (S9.2). The laptop shows a six-digit code after `bun run pair`; typing it here is
  * what lets the Brain issue that laptop its own token. Finding a laptop on the network never is.
  */
-export function DevicesScreen({ live, pushStatus }: { live: LiveLink; pushStatus: string }) {
+export function DevicesScreen({
+  live,
+  pushStatus,
+  onNavigate,
+  previewMode,
+}: {
+  live: LiveLink
+  pushStatus: string
+  onNavigate: (screen: Screen) => void
+  previewMode: boolean
+}) {
   const { theme: C } = useTheme()
   const [input, setInput] = useState('')
   const [outcome, setOutcome] = useState<string>()
@@ -48,26 +59,44 @@ export function DevicesScreen({ live, pushStatus }: { live: LiveLink; pushStatus
     if (result.status !== 'accepted') setSwitchError(result.reason ?? 'The Brain said no.')
   }, [command])
 
-  // The activity log (S5.2) is fetched every time and kept only while this screen shows it: a copy
-  // of a tamper-evident log defeats its purpose.
-  const [log, setLog] = useState<AuditView>()
-  const [logError, setLogError] = useState<string>()
-  const loadLog = useCallback(async () => {
-    setLogError(undefined)
-    const result = await command(Topics.SYS_AUDIT, { limit: 50 })
-    if (result.status === 'accepted' && result.audit) setLog(result.audit)
-    else {
-      setLog(undefined)
-      setLogError(result.status === 'accepted' ? 'The Brain sent no log.' : result.reason ?? "The activity log isn't available.")
-    }
-  }, [command])
-  useEffect(() => {
-    if (connected) void loadLog()
-    else setLog(undefined)
-  }, [connected, loadLog, live.killswitchActive])
-
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 20, gap: 14 }}>
+      <View style={{ gap: 4 }}>
+        <Text style={{ color: C.text, fontSize: 26, ...font(700) }}>Household</Text>
+        <Text style={{ color: C.muted, fontSize: 13, lineHeight: 19, ...font(500) }}>
+          People, connected devices, and access for your home.
+        </Text>
+      </View>
+
+      {previewMode && (
+        <SurfaceCard>
+          <SectionHeading title="Household members" action="View all" onPress={() => onNavigate('members')} />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {['Amina', 'Zain'].map((name, index) => (
+              <View key={name} style={{ flex: 1, borderRadius: 13, padding: 12, backgroundColor: index === 0 ? '#E6EBFF' : '#E5F0E7' }}>
+                <Text style={{ color: C.text, fontSize: 13, ...font(700) }}>{name}</Text>
+                <Text style={{ color: C.muted, fontSize: 11, ...font(500) }}>{index === 0 ? 'Household admin' : 'Member'}</Text>
+              </View>
+            ))}
+          </View>
+          <DemoStamp label="SAMPLE HOUSEHOLD" />
+        </SurfaceCard>
+      )}
+
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {[
+          { title: 'Members', screen: 'members' as Screen },
+          { title: 'Smart home', screen: 'smart-home' as Screen },
+          { title: 'Robot health', screen: 'health' as Screen },
+          { title: 'Settings', screen: 'settings' as Screen },
+          { title: 'Setup', screen: 'setup' as Screen },
+        ].map((item) => (
+          <Pressable key={item.screen} onPress={() => onNavigate(item.screen)} accessibilityRole="button">
+            <Text style={{ color: C.primary, fontSize: 12, ...font(600) }}>{item.title}  ›</Text>
+          </Pressable>
+        ))}
+      </View>
+
       <Text style={{ color: C.text, fontSize: 17, ...font(800) }}>Pair a laptop</Text>
       <Text style={{ color: C.muted, fontSize: 14, lineHeight: 20, ...font(500) }}>
         On the laptop, run "bun run pair". Type the six-digit code it shows. The code works once, for five minutes.
@@ -177,37 +206,15 @@ export function DevicesScreen({ live, pushStatus }: { live: LiveLink; pushStatus
         })
       )}
 
-      <View style={{ height: 1, backgroundColor: C.border, marginVertical: 6 }} />
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Text style={{ flex: 1, color: C.text, fontSize: 17, ...font(800) }}>Activity log</Text>
-        <Pressable onPress={loadLog} disabled={!connected} accessibilityRole="button" hitSlop={8}>
-          <Text style={{ color: connected ? C.primary : C.muted, fontSize: 14, ...font(700) }}>Refresh</Text>
-        </Pressable>
-      </View>
-      {!connected ? (
-        <Text style={{ color: C.muted, fontSize: 14, ...font(500) }}>Connect to the Brain to see what Mio did on your laptop.</Text>
-      ) : logError ? (
-        <Text style={{ color: C.muted, fontSize: 14, ...font(500) }}>{logError}</Text>
-      ) : !log ? (
-        <Text style={{ color: C.muted, fontSize: 14, ...font(500) }}>Loading…</Text>
-      ) : (
-        <>
-          <Text style={{ color: log.chain.ok ? C.green : C.danger, fontSize: 14, lineHeight: 20, ...font(700) }}>{chainBanner(log.chain)}</Text>
-          {log.entries.length === 0 && <Text style={{ color: C.muted, fontSize: 14, ...font(500) }}>Nothing yet.</Text>}
-          {log.entries.map((entry) => {
-            const line = auditLine(entry)
-            const bad = !log.chain.ok && log.chain.first_bad_id !== undefined && entry.id >= log.chain.first_bad_id
-            return (
-              <View key={entry.id} style={{ borderWidth: 1, borderColor: bad ? C.danger : C.border, borderRadius: 12, padding: 12, backgroundColor: C.card, gap: 2 }}>
-                <Text style={{ color: C.text, fontSize: 14, ...font(700) }}>{line.title}</Text>
-                <Text style={{ color: C.muted, fontSize: 12, ...font(500) }}>
-                  #{entry.id} · {new Date(entry.at_ms).toLocaleString()} · {line.detail}
-                </Text>
-              </View>
-            )
-          })}
-        </>
-      )}
+      <Pressable onPress={() => onNavigate('audit')} accessibilityRole="button">
+        <SurfaceCard style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <View>
+            <Text style={{ color: C.text, fontSize: 15, ...font(700) }}>Verified activity log</Text>
+            <Text style={{ color: C.muted, fontSize: 12, ...font(500) }}>Fetched from the Brain when opened.</Text>
+          </View>
+          <Text style={{ color: C.primary, fontSize: 20 }}>›</Text>
+        </SurfaceCard>
+      </Pressable>
     </ScrollView>
   )
 }

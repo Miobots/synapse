@@ -20,22 +20,22 @@ export const DARK = {
 }
 
 export const LIGHT = {
-  bg: '#F0F4FA',
+  bg: '#FAF9F5',
   surface: '#FFFFFF',
   card: '#FFFFFF',
-  border: '#DDE3EE',
-  primary: '#FF6B47',
-  cyan: '#0099BB',
-  violet: '#6D28D9',
-  green: '#059669',
-  yellow: '#D97706',
-  text: '#0F172A',
-  muted: '#64748B',
-  danger: '#DC2626',
-  mapUnknown: '#E9EDF4',
-  mapFree: '#CDEDF5',
-  mapOccupied: '#334155',
-  mapPose: '#FF6B47',
+  border: '#E4E5E8',
+  primary: '#3854BF',
+  cyan: '#3A86A8',
+  violet: '#7563A8',
+  green: '#4C8061',
+  yellow: '#B47A19',
+  text: '#263141',
+  muted: '#687488',
+  danger: '#C34F57',
+  mapUnknown: '#F2F1EB',
+  mapFree: '#E8EEE8',
+  mapOccupied: '#49606A',
+  mapPose: '#3854BF',
 }
 
 // Font helpers — map weight to loaded Inter variant
