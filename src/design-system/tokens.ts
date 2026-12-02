@@ -1,6 +1,6 @@
 export type DesignScheme = 'light' | 'dark'
 export type FontWeight = 400 | 600 | 700
-export type PastelTone = 'mint' | 'butter' | 'lavender' | 'sky'
+export type PastelTone = 'mint' | 'butter' | 'lavender' | 'sky' | 'rose'
 
 export interface DesignTokens {
   colors: {
@@ -29,6 +29,7 @@ export interface DesignTokens {
     butter: string
     lavender: string
     sky: string
+    rose: string
   }
   typography: {
     fontFamily: {
@@ -85,6 +86,8 @@ export interface DesignTokens {
     sheetHeaderVertical: number
     sheetHandleTop: number
     sheetContentTop: number
+    tabBarTop: number
+    tabBarBottom: number
   }
   shape: {
     borderWidth: number
@@ -99,6 +102,7 @@ export interface DesignTokens {
     pillRadius: number
     iconButtonRadius: number
     sheetHandleRadius: number
+    tabIconRadius: number
   }
   dimensions: {
     touchTarget: number
@@ -111,6 +115,8 @@ export interface DesignTokens {
     badgeIndicator: number
     sheetHandleWidth: number
     sheetHandleHeight: number
+    tabIconWidth: number
+    tabIconHeight: number
   }
   icons: {
     badge: number
@@ -118,6 +124,7 @@ export interface DesignTokens {
     button: number
     row: number
     navigation: number
+    tab: number
     shortcut: number
     empty: number
   }
@@ -182,11 +189,13 @@ const spacing = {
   shortcutVertical: 14,
   emptyVertical: 27,
   sectionGap: 18,
-  screenPadding: 16,
+  screenPadding: 19,
   sectionActionHitSlop: 8,
   sheetHeaderVertical: 10,
   sheetHandleTop: 9,
   sheetContentTop: 4,
+  tabBarTop: 6,
+  tabBarBottom: 7,
 } as const
 
 const shape = {
@@ -202,6 +211,7 @@ const shape = {
   pillRadius: 20,
   iconButtonRadius: 22,
   sheetHandleRadius: 3,
+  tabIconRadius: 15,
 } as const
 
 const dimensions = {
@@ -210,11 +220,13 @@ const dimensions = {
   sectionHeader: 44,
   buttonMinHeight: 47,
   fieldMinHeight: 48,
-  rowMinHeight: 54,
+  rowMinHeight: 62,
   iconTile: 40,
   badgeIndicator: 7,
   sheetHandleWidth: 39,
   sheetHandleHeight: 4,
+  tabIconWidth: 48,
+  tabIconHeight: 27,
 } as const
 
 const icons = {
@@ -223,6 +235,7 @@ const icons = {
   button: 18,
   row: 20,
   navigation: 22,
+  tab: 20,
   shortcut: 24,
   empty: 27,
 } as const
@@ -248,60 +261,62 @@ export const LIGHT_TOKENS = {
   colors: {
     background: '#FAF9F5',
     surface: '#FFFFFF',
-    text: '#232C3C',
-    textSecondary: '#586377',
-    border: '#E1E3E3',
+    text: '#222C3F',
+    textSecondary: '#59657B',
+    border: '#D9DDE5',
     brand: '#334EB7',
     onBrand: '#FFFFFF',
-    primaryAction: '#344FB9',
+    primaryAction: '#334EB7',
     dangerAction: '#963D35',
-    focus: '#4462BF',
+    focus: '#334EB7',
     overlay: 'rgba(23,33,54,0.46)',
     neutralSurface: '#F8FAFF',
-    selected: '#E6EAFC',
-    success: '#23634D',
-    successSurface: '#DCEDDF',
+    selected: '#E5EAFE',
+    success: '#357353',
+    successSurface: '#DCEEE2',
     warning: '#744D12',
-    warningSurface: '#FAEAB1',
-    info: '#334EB7',
-    infoSurface: '#E6EAFC',
+    warningSurface: '#FAE7A8',
+    info: '#3854C6',
+    infoSurface: '#DBE5FF',
     danger: '#923C33',
-    dangerSurface: '#F6DFD6',
-    mint: '#DCEDDF',
-    butter: '#FAEAB1',
-    lavender: '#E7E2F5',
-    sky: '#DFE8FB',
+    dangerSurface: '#F1D2CC',
+    mint: '#DCEEE2',
+    butter: '#FAE7A8',
+    lavender: '#E7E1F7',
+    sky: '#DFE8FF',
+    rose: '#F1D2CC',
   },
 } satisfies DesignTokens
 
 export const DARK_TOKENS = {
   ...shared,
   colors: {
-    background: '#202938',
-    surface: '#293446',
-    text: '#F6F6ED',
-    textSecondary: '#CCD3DE',
-    border: '#455269',
-    brand: '#B4C4FF',
+    background: '#182132',
+    surface: '#222D41',
+    text: '#F3F4F8',
+    textSecondary: '#AEB8CA',
+    border: '#3C475B',
+    brand: '#9EB1FF',
     onBrand: '#FFFFFF',
     primaryAction: '#344FB9',
     dangerAction: '#963D35',
-    focus: '#B4C4FF',
+    focus: '#9EB1FF',
     overlay: 'rgba(23,33,54,0.46)',
     neutralSurface: '#293446',
-    selected: '#374764',
+    selected: '#303D61',
     success: '#A9DCC4',
     successSurface: '#294B42',
     warning: '#F7D597',
     warningSurface: '#56492D',
     info: '#B4C4FF',
-    infoSurface: '#374764',
+    infoSurface: '#303D61',
     danger: '#F7B6A8',
     dangerSurface: '#4B3838',
     mint: '#294B42',
     butter: '#56492D',
     lavender: '#464157',
     sky: '#384862',
+    rose: '#4B3838',
   },
 } satisfies DesignTokens
 
