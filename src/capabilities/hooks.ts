@@ -85,6 +85,8 @@ export interface LiveLink extends CapabilitySources {
   poseFresh: boolean
   /** The raw link status, for screens that need to know whether the wire is up at all. */
   status: LinkSnapshot['status']
+  /** The latest plain-language link failure, if any. */
+  reason?: LinkSnapshot['reason']
   /** Ask the Brain to do something; resolves with how it ended. See {@link SendCommand}. */
   command: SendCommand
   /** Paired laptops; `online` is as of the Brain's last list, so trust it only while connected. */
@@ -159,6 +161,7 @@ export function useBrainLink(options?: { url?: string; token?: string }): LiveLi
       // real rate is known.
       poseFresh: isFresh(snapshot.poseAtMs),
       status: snapshot.status,
+      reason: snapshot.reason,
       command,
       approvals: snapshot.approvals,
       pairedDevices: snapshot.pairedDevices,
