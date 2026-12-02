@@ -1,21 +1,42 @@
-import { useCallback, useEffect, useState } from 'react'
-import { View, Text, TextInput, Pressable, ScrollView, Switch } from 'react-native'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ComponentRef } from 'react'
+import { ScrollView, Text, TextInput, View } from 'react-native'
 import { Topics, type AuditView } from '@miobots/protocol'
+import { AlertTriangle, Bell, CheckCircle2, FileText, Laptop, Plus, Shield } from 'lucide-react-native'
 import { auditLine, chainBanner } from '../approvals/format'
-import { useTheme } from '../context/ThemeContext'
-import { font } from '../theme'
-import type { LiveLink } from '../capabilities/hooks'
 import { pairingCode } from '../pairing/code'
+import type { LiveLink } from '../capabilities/hooks'
+import { useDesignTokens } from '../design-system/DesignSystemProvider'
+import type { ExistingScreen } from '../navigation/routes'
+import { BottomSheet } from '../components/ui'
+import {
+  PrototypeBanner,
+  PrototypeButton,
+  PrototypeCard,
+  PrototypeListCard,
+  PrototypePageTitle,
+  PrototypePill,
+  PrototypeRow,
+  PrototypeSectionTitle,
+} from '../components/prototype/Primitives'
+
+interface DevicesScreenProps {
+  live: LiveLink
+  pushStatus: string
+  focusAudit?: boolean
+  onNavigate: (screen: ExistingScreen) => void
+}
 
 /**
  * Pair a laptop (S9.2). The laptop shows a six-digit code after `bun run pair`; typing it here is
  * what lets the Brain issue that laptop its own token. Finding a laptop on the network never is.
  */
-export function DevicesScreen({ live, pushStatus }: { live: LiveLink; pushStatus: string }) {
-  const { theme: C } = useTheme()
+export function DevicesScreen({ live, pushStatus, focusAudit = false, onNavigate }: DevicesScreenProps) {
+  const tokens = useDesignTokens()
   const [input, setInput] = useState('')
   const [outcome, setOutcome] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const [pairingOpen, setPairingOpen] = useState(false)
   const code = pairingCode(input)
   const connected = live.status === 'connected'
   const { command } = live
@@ -52,6 +73,8 @@ export function DevicesScreen({ live, pushStatus }: { live: LiveLink; pushStatus
   // of a tamper-evident log defeats its purpose.
   const [log, setLog] = useState<AuditView>()
   const [logError, setLogError] = useState<string>()
+  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null)
+  const auditOffset = useRef<number | undefined>(undefined)
   const loadLog = useCallback(async () => {
     setLogError(undefined)
     const result = await command(Topics.SYS_AUDIT, { limit: 50 })
@@ -65,149 +88,254 @@ export function DevicesScreen({ live, pushStatus }: { live: LiveLink; pushStatus
     if (connected) void loadLog()
     else setLog(undefined)
   }, [connected, loadLog, live.killswitchActive])
+  useEffect(() => {
+    if (!focusAudit) return
+    const timer = setTimeout(() => {
+      if (auditOffset.current !== undefined) scrollRef.current?.scrollTo({ y: auditOffset.current, animated: true })
+    }, 100)
+    return () => clearTimeout(timer)
+  }, [focusAudit])
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 20, gap: 14 }}>
-      <Text style={{ color: C.text, fontSize: 17, ...font(800) }}>Pair a laptop</Text>
-      <Text style={{ color: C.muted, fontSize: 14, lineHeight: 20, ...font(500) }}>
-        On the laptop, run "bun run pair". Type the six-digit code it shows. The code works once, for five minutes.
-      </Text>
-      <TextInput
-        value={input}
-        onChangeText={setInput}
-        placeholder="418 902"
-        placeholderTextColor={C.muted}
-        keyboardType="number-pad"
-        maxLength={7}
-        accessibilityLabel="Pairing code"
-        style={{
-          borderWidth: 1,
-          borderColor: C.border,
-          borderRadius: 12,
-          paddingVertical: 14,
-          paddingHorizontal: 16,
-          backgroundColor: C.surface,
-          color: C.text,
-          fontSize: 24,
-          letterSpacing: 6,
-          textAlign: 'center',
-          ...font(700),
-        }}
-      />
-      <Pressable
-        onPress={pair}
-        disabled={!canPair}
-        accessibilityRole="button"
-        style={{
-          borderRadius: 12,
-          paddingVertical: 14,
-          alignItems: 'center',
-          backgroundColor: canPair ? C.primary : C.card,
+    <>
+      <ScrollView
+        ref={scrollRef}
+        style={{ flex: 1, backgroundColor: tokens.colors.background }}
+        contentContainerStyle={{
+          paddingHorizontal: tokens.spacing.screenPadding,
+          paddingTop: tokens.spacing.lg,
+          paddingBottom: 30,
+          gap: 13,
         }}
       >
-        <Text style={{ color: canPair ? '#FFFFFF' : C.muted, fontSize: 15, ...font(700) }}>
-          {busy ? 'Pairing…' : 'Pair'}
-        </Text>
-      </Pressable>
-      {!connected && (
-        <Text style={{ color: C.muted, fontSize: 13, ...font(500) }}>Not connected to the Brain, so pairing is unavailable.</Text>
-      )}
-      {outcome && <Text style={{ color: C.text, fontSize: 14, ...font(600) }}>{outcome}</Text>}
+        <PrototypePageTitle>{focusAudit ? 'Activity log' : 'Laptop access'}</PrototypePageTitle>
 
-      <View style={{ height: 1, backgroundColor: C.border, marginVertical: 6 }} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: C.text, fontSize: 17, ...font(800) }}>Laptop access</Text>
-          <Text style={{ color: live.killswitchActive ? C.danger : C.muted, fontSize: 14, lineHeight: 20, ...font(600) }}>
-            {!connected
-              ? "Can't reach the Brain, so this can't be changed right now."
-              : live.killswitchActive
-                ? 'Switched off: Mio can\'t use any laptop, and laptops can\'t connect.'
-                : 'On: Mio may use your paired laptops. Actions still need your tap.'}
+        <PrototypeCard style={{ gap: tokens.spacing.sm }}>
+          <Text
+            style={{
+              color: tokens.colors.text,
+              fontFamily: tokens.typography.fontFamily.bold,
+              fontSize: tokens.typography.sizes.title,
+            }}
+          >
+            Laptop access
           </Text>
-        </View>
-        <Switch
-          value={connected ? laptopAccess : false}
-          onValueChange={setLaptopAccess}
-          disabled={!connected || switching}
-          accessibilityLabel="Laptop access"
-        />
-      </View>
-      {switchError && <Text style={{ color: C.danger, fontSize: 13, ...font(600) }}>{switchError}</Text>}
+          <Text
+            style={{
+              color: tokens.colors.textSecondary,
+              fontFamily: tokens.typography.fontFamily.regular,
+              fontSize: tokens.typography.sizes.bodySmall,
+              lineHeight: 20,
+            }}
+          >
+            Pausing disconnects paired laptops and blocks new laptop actions.
+          </Text>
+          <PrototypeButton
+            variant={laptopAccess ? 'danger' : 'soft'}
+            disabled={!connected || switching}
+            onPress={() => setLaptopAccess(!laptopAccess)}
+            icon={laptopAccess
+              ? <Shield size={18} color={tokens.colors.onBrand} />
+              : <CheckCircle2 size={18} color={tokens.colors.brand} />}
+          >
+            {switching ? 'Updating…' : laptopAccess ? 'Pause laptop access' : 'Resume laptop access'}
+          </PrototypeButton>
+          {!connected && (
+            <PrototypeBanner tone="warning" icon={<AlertTriangle size={17} color={tokens.colors.warning} />}>
+              Connect to the Brain to change laptop access.
+            </PrototypeBanner>
+          )}
+          {switchError && <PrototypeBanner tone="danger">{switchError}</PrototypeBanner>}
+        </PrototypeCard>
 
-      <View style={{ height: 1, backgroundColor: C.border, marginVertical: 6 }} />
-      <Text style={{ color: C.text, fontSize: 17, ...font(800) }}>Approval notifications</Text>
-      <Text style={{ color: C.muted, fontSize: 14, lineHeight: 20, ...font(500) }}>{pushStatus}</Text>
+        <PrototypeCard style={{ gap: tokens.spacing.sm }}>
+          <PrototypeSectionTitle title="Paired laptops" />
+          {live.pairedDevices.length === 0 ? (
+            <Text style={{ color: tokens.colors.textSecondary, fontSize: tokens.typography.sizes.bodySmall }}>
+              {connected ? 'No laptop is paired yet.' : 'Connect to the Brain to see paired laptops.'}
+            </Text>
+          ) : (
+            live.pairedDevices.map((device, index) => {
+              // A list kept from before the link dropped can't say who is online now.
+              const online = connected && device.online
+              const status = online ? 'Online' : connected ? 'Offline' : 'Status unknown'
+              return (
+                <PrototypeRow
+                  key={device.device_id}
+                  icon={<Laptop size={20} color={tokens.colors.text} />}
+                  tint="sky"
+                  title={device.name}
+                  detail={`${status} · paired ${new Date(device.paired_at).toLocaleDateString()}`}
+                  end={<PrototypePill tone={online ? 'mint' : 'plain'}>{status}</PrototypePill>}
+                  last={index === live.pairedDevices.length - 1}
+                />
+              )
+            })
+          )}
+          <PrototypeButton
+            variant="soft"
+            onPress={() => {
+              setOutcome(undefined)
+              setPairingOpen(true)
+            }}
+            icon={<Plus size={18} color={tokens.colors.brand} />}
+          >
+            Pair a laptop
+          </PrototypeButton>
+          {outcome && !pairingOpen && (
+            <PrototypeBanner tone={outcome.startsWith('Paired:') ? 'info' : 'warning'}>
+              {outcome}
+            </PrototypeBanner>
+          )}
+        </PrototypeCard>
 
-      <View style={{ height: 1, backgroundColor: C.border, marginVertical: 6 }} />
-      <Text style={{ color: C.text, fontSize: 17, ...font(800) }}>Paired laptops</Text>
-      {live.pairedDevices.length === 0 ? (
-        <Text style={{ color: C.muted, fontSize: 14, ...font(500) }}>
-          {connected ? 'No laptop is paired yet.' : 'Connect to the Brain to see paired laptops.'}
-        </Text>
-      ) : (
-        live.pairedDevices.map((device) => {
-          // A list kept from before the link dropped can't say who is online now.
-          const online = connected && device.online
-          return (
-            <View
-              key={device.device_id}
-              accessible={true}
-              accessibilityLabel={`${device.name}: ${online ? 'online' : connected ? 'offline' : 'status unknown'}`}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 12,
-                borderWidth: 1,
-                borderColor: C.border,
-                borderRadius: 12,
-                padding: 14,
-                backgroundColor: C.card,
-              }}
-            >
-              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: online ? C.green : connected ? C.danger : C.muted }} />
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: C.text, fontSize: 15, ...font(700) }}>{device.name}</Text>
-                <Text style={{ color: C.muted, fontSize: 12, ...font(500) }}>
-                  {online ? 'Online' : connected ? 'Offline' : 'Status unknown'} · paired {new Date(device.paired_at).toLocaleDateString()}
-                </Text>
-              </View>
+        <PrototypeListCard>
+          <PrototypeRow
+            icon={<Shield size={20} color={tokens.colors.text} />}
+            tint="sky"
+            title="Approvals"
+            detail={`${live.approvals.length} waiting`}
+            onPress={() => onNavigate('approvals')}
+          />
+          <PrototypeRow
+            icon={<FileText size={20} color={tokens.colors.text} />}
+            tint="lavender"
+            title="Audit"
+            detail="Tamper-evident activity log"
+            onPress={() => onNavigate('audit')}
+            last
+          />
+        </PrototypeListCard>
+
+        <View
+          onLayout={(event) => {
+            auditOffset.current = event.nativeEvent.layout.y
+          }}
+        >
+          <PrototypeSectionTitle
+            title="Activity log"
+            action={connected ? 'Refresh' : undefined}
+            onAction={() => {
+              if (connected) void loadLog()
+            }}
+          />
+          {!connected ? (
+            <PrototypeBanner tone="warning" icon={<AlertTriangle size={17} color={tokens.colors.warning} />}>
+              Connect to the Brain to see what Mio did on your laptop.
+            </PrototypeBanner>
+          ) : logError ? (
+            <PrototypeBanner tone="danger">{logError}</PrototypeBanner>
+          ) : !log ? (
+            <PrototypeCard>
+              <Text style={{ color: tokens.colors.textSecondary, fontSize: tokens.typography.sizes.bodySmall }}>
+                Loading activity log…
+              </Text>
+            </PrototypeCard>
+          ) : (
+            <View style={{ gap: tokens.spacing.sm }}>
+              <PrototypeBanner
+                tone={log.chain.ok ? 'info' : 'danger'}
+                icon={log.chain.ok
+                  ? <CheckCircle2 size={17} color={tokens.colors.brand} />
+                  : <AlertTriangle size={17} color={tokens.colors.danger} />}
+              >
+                {chainBanner(log.chain)}
+              </PrototypeBanner>
+              {log.entries.length === 0 && (
+                <PrototypeCard>
+                  <Text style={{ color: tokens.colors.textSecondary, fontSize: tokens.typography.sizes.bodySmall }}>
+                    Nothing yet.
+                  </Text>
+                </PrototypeCard>
+              )}
+              {log.entries.map((entry) => {
+                const line = auditLine(entry)
+                const bad = !log.chain.ok && log.chain.first_bad_id !== undefined && entry.id >= log.chain.first_bad_id
+                return (
+                  <PrototypeCard
+                    key={entry.id}
+                    style={{
+                      gap: tokens.spacing.xxs,
+                      borderColor: bad ? tokens.colors.danger : tokens.colors.border,
+                    }}
+                  >
+                    <Text style={{ color: tokens.colors.text, fontFamily: tokens.typography.fontFamily.semibold, fontSize: tokens.typography.sizes.body }}>
+                      {line.title}
+                    </Text>
+                    <Text style={{ color: tokens.colors.textSecondary, fontSize: tokens.typography.sizes.caption }}>
+                      #{entry.id} · {new Date(entry.at_ms).toLocaleString()} · {line.detail}
+                    </Text>
+                  </PrototypeCard>
+                )
+              })}
             </View>
-          )
-        })
-      )}
+          )}
+        </View>
 
-      <View style={{ height: 1, backgroundColor: C.border, marginVertical: 6 }} />
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Text style={{ flex: 1, color: C.text, fontSize: 17, ...font(800) }}>Activity log</Text>
-        <Pressable onPress={loadLog} disabled={!connected} accessibilityRole="button" hitSlop={8}>
-          <Text style={{ color: connected ? C.primary : C.muted, fontSize: 14, ...font(700) }}>Refresh</Text>
-        </Pressable>
-      </View>
-      {!connected ? (
-        <Text style={{ color: C.muted, fontSize: 14, ...font(500) }}>Connect to the Brain to see what Mio did on your laptop.</Text>
-      ) : logError ? (
-        <Text style={{ color: C.muted, fontSize: 14, ...font(500) }}>{logError}</Text>
-      ) : !log ? (
-        <Text style={{ color: C.muted, fontSize: 14, ...font(500) }}>Loading…</Text>
-      ) : (
-        <>
-          <Text style={{ color: log.chain.ok ? C.green : C.danger, fontSize: 14, lineHeight: 20, ...font(700) }}>{chainBanner(log.chain)}</Text>
-          {log.entries.length === 0 && <Text style={{ color: C.muted, fontSize: 14, ...font(500) }}>Nothing yet.</Text>}
-          {log.entries.map((entry) => {
-            const line = auditLine(entry)
-            const bad = !log.chain.ok && log.chain.first_bad_id !== undefined && entry.id >= log.chain.first_bad_id
-            return (
-              <View key={entry.id} style={{ borderWidth: 1, borderColor: bad ? C.danger : C.border, borderRadius: 12, padding: 12, backgroundColor: C.card, gap: 2 }}>
-                <Text style={{ color: C.text, fontSize: 14, ...font(700) }}>{line.title}</Text>
-                <Text style={{ color: C.muted, fontSize: 12, ...font(500) }}>
-                  #{entry.id} · {new Date(entry.at_ms).toLocaleString()} · {line.detail}
-                </Text>
-              </View>
-            )
-          })}
-        </>
-      )}
-    </ScrollView>
+        <PrototypeCard style={{ gap: tokens.spacing.xs }}>
+          <PrototypeSectionTitle title="Approval notifications" />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.md }}>
+            <Bell size={20} color={tokens.colors.textSecondary} />
+            <Text style={{ flex: 1, color: tokens.colors.textSecondary, fontSize: tokens.typography.sizes.bodySmall, lineHeight: 19 }}>
+              {pushStatus}
+            </Text>
+          </View>
+        </PrototypeCard>
+      </ScrollView>
+
+      <BottomSheet
+        visible={pairingOpen}
+        title="Pair a laptop"
+        onClose={() => setPairingOpen(false)}
+      >
+        <Text style={{ color: tokens.colors.textSecondary, fontSize: tokens.typography.sizes.bodySmall, lineHeight: 20 }}>
+          On the laptop, run "bun run pair". Enter the six-digit code it shows. The code works once, for five minutes.
+        </Text>
+        <View style={{ gap: tokens.spacing.xs }}>
+          <Text style={{ color: tokens.colors.text, fontFamily: tokens.typography.fontFamily.semibold, fontSize: tokens.typography.sizes.label }}>
+            Pairing code
+          </Text>
+          <TextInput
+            value={input}
+            onChangeText={setInput}
+            placeholder="418 902"
+            placeholderTextColor={tokens.colors.textSecondary}
+            keyboardType="number-pad"
+            maxLength={7}
+            accessibilityLabel="Pairing code"
+            style={{
+              minHeight: 58,
+              borderWidth: tokens.shape.borderWidth,
+              borderColor: tokens.colors.border,
+              borderRadius: tokens.shape.fieldRadius,
+              paddingVertical: tokens.spacing.md,
+              paddingHorizontal: tokens.spacing.lg,
+              backgroundColor: tokens.colors.surface,
+              color: tokens.colors.text,
+              fontFamily: tokens.typography.fontFamily.bold,
+              fontSize: tokens.typography.sizes.display,
+              letterSpacing: 6,
+              textAlign: 'center',
+            }}
+          />
+        </View>
+        {outcome ? (
+          <PrototypeBanner tone={outcome.startsWith('Paired:') ? 'info' : 'warning'}>
+            {outcome}
+          </PrototypeBanner>
+        ) : !connected ? (
+          <PrototypeBanner tone="warning">
+            Connect to the Brain before pairing.
+          </PrototypeBanner>
+        ) : (
+          <Text style={{ color: tokens.colors.textSecondary, fontSize: tokens.typography.sizes.caption }}>
+            {code ? 'Code ready.' : 'Enter all six digits.'}
+          </Text>
+        )}
+        <PrototypeButton disabled={!canPair} onPress={pair}>
+          {busy ? 'Pairing…' : 'Confirm pairing'}
+        </PrototypeButton>
+      </BottomSheet>
+    </>
   )
 }

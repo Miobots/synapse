@@ -1,181 +1,258 @@
-import { useState } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
-import { useTheme } from '../context/ThemeContext'
-import { font } from '../theme'
-import { Capability } from '../components/Capability'
-import { LinkHealth } from '../components/LinkHealth'
-import { StatusTile } from '../components/StatusTile'
-import { StalenessBanner } from '../components/StalenessBanner'
-import { useCapabilities, type LiveLink } from '../capabilities/hooks'
-import { useRobotStatus } from '../status/hooks'
-import type { CapabilitySources } from '../capabilities/merge'
-import type { RobotStatusSnapshot } from '../status/types'
-import { HeartCapabilities, BrainCapabilities, type CapabilityStatus } from '../protocol'
+import {
+  ArrowUpRight,
+  Battery,
+  CalendarDays,
+  Camera,
+  Gamepad2,
+  MapPin,
+  Phone,
+  Sun,
+  Wifi,
+} from 'lucide-react-native'
+import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native'
+import { ActionShortcut } from '../components/ui'
+import {
+  PrototypeCard,
+  PrototypeListCard,
+  PrototypePageTitle,
+  PrototypePill,
+  PrototypeRow,
+  PrototypeSectionTitle,
+} from '../components/prototype/Primitives'
+import { useDesignTokens } from '../design-system/DesignSystemProvider'
+import type { ExistingScreen } from '../navigation/routes'
+import type { LiveLink } from '../capabilities/hooks'
 
-/**
- * Fixtures for the four presence combinations (S1.2's exit check), kept so the demo can be shown
- * without a robot on the bench. `live` is the default — the fixtures are an override, not the
- * source, which is the distinction that was missing before.
- */
-type Combo = 'live' | 'both-fresh' | 'heart-only' | 'brain-only' | 'none'
-
-const HEART_HALF: Record<string, CapabilityStatus> = {
-  [HeartCapabilities.DRIVING]: { state: 'available' },
-  [HeartCapabilities.DOCKING]: { state: 'unavailable', reason: 'no dock in the map yet' },
-  [HeartCapabilities.RECORDING]: { state: 'available' },
-  [HeartCapabilities.LOCAL_VOICE]: { state: 'degraded', note: 'offline — simple phrasing only' },
-  [HeartCapabilities.ROBOT_HEALTH]: { state: 'available' },
+interface HomeScreenProps {
+  live: LiveLink
+  onNavigate: (screen: ExistingScreen) => void
+  onOpenRobot: () => void
 }
 
-const BRAIN_HALF: Record<string, CapabilityStatus> = {
-  [BrainCapabilities.SMART_HOME]: { state: 'available' },
-  [BrainCapabilities.LAPTOP_DAEMON]: { state: 'unavailable', reason: 'laptop daemon not running' },
-  [BrainCapabilities.MEMORY]: { state: 'available' },
-}
+const REMINDERS = [
+  { name: 'Water the plants', detail: 'Every day · Amina', time: '10:30 AM', tint: 'butter' as const, icon: 'lamp' },
+  { name: 'Evening patrol', detail: 'Every day · Household', time: '7:00 PM', tint: 'lavender' as const, icon: 'wifi' },
+]
 
-const BOTH_HALVES = { ...HEART_HALF, ...BRAIN_HALF }
-
-const FIXTURES: Record<Exclude<Combo, 'live'>, CapabilitySources> = {
-  'both-fresh': {
-    heart: { fresh: true, lastSeenAtMs: Date.now() },
-    brain: { fresh: true, lastSeenAtMs: Date.now() },
-    capabilities: BOTH_HALVES,
-  },
-  'heart-only': {
-    heart: { fresh: true, lastSeenAtMs: Date.now() },
-    brain: { fresh: false },
-    capabilities: BOTH_HALVES,
-  },
-  'brain-only': {
-    heart: { fresh: false },
-    brain: { fresh: true, lastSeenAtMs: Date.now() },
-    capabilities: BOTH_HALVES,
-  },
-  none: { heart: { fresh: false }, brain: { fresh: false }, capabilities: BOTH_HALVES },
-}
-
-const STATUS_BY_COMBO: Partial<Record<Combo, RobotStatusSnapshot>> = {
-  'both-fresh': { batteryPct: 84, isCharging: true, room: 'Kitchen', activity: 'Docking', health: 'ok' },
-  'heart-only': { batteryPct: 84, isCharging: false, room: 'Kitchen', activity: 'Idle', health: 'ok' },
-}
-
-const COMBO_LABEL: Record<Combo, string> = {
-  live: 'Live',
-  'both-fresh': 'Both',
-  'heart-only': 'Robot only',
-  'brain-only': 'Brain only',
-  none: 'None',
-}
-
-export function HomeScreen({ live }: { live: LiveLink }) {
-  const { theme: C } = useTheme()
-  const [combo, setCombo] = useState<Combo>('live')
-
-  const sources = combo === 'live' ? live : FIXTURES[combo]
-
-  const { items, missing, lastSeenAtMs } = useCapabilities(sources)
-
-  // Battery is real telemetry; room, activity and health stay unknown until their publishers exist.
-  const { tiles, links } = useRobotStatus({
-    heart: {
-      fresh: sources.heart.fresh,
-      snapshot: combo === 'live' && live.battery ? { batteryPct: live.battery.percentage, isCharging: live.battery.is_charging } : STATUS_BY_COMBO[combo],
-      snapshotFresh: combo === 'live' ? live.batteryFresh : sources.heart.fresh,
-      lastSeenAtMs: combo === 'live' ? live.batteryAtMs : sources.heart.lastSeenAtMs,
-    },
-    brain: {
-      fresh: sources.brain.fresh,
-      lastSeenAtMs: sources.brain.lastSeenAtMs,
-    },
-    laptops: combo === 'live'
-      ? { paired: live.pairedDevices.length, online: live.pairedDevices.filter((d) => d.online).length }
-      : undefined,
-  })
-
-  // TASKS.md S1.2, row 4: both halves gone -> last-known everything, with a staleness banner.
-  const showBanner = missing.heart && missing.brain
+export function HomeScreen({ live, onNavigate, onOpenRobot }: HomeScreenProps) {
+  const tokens = useDesignTokens()
+  const { width: windowWidth } = useWindowDimensions()
+  const robotOnline = live.heart.fresh
+  const bothConnected = live.brain.fresh && robotOnline
+  const battery = live.battery?.percentage ?? 82
+  const shortcutStyle = { flexBasis: '22%' as const }
+  const heroImageHeight = Math.min(
+    280,
+    (windowWidth - tokens.spacing.screenPadding * 2) / 1.5,
+  )
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView contentContainerStyle={{ gap: 16, padding: 20 }}>
-        <Text style={{ color: C.text, fontSize: 16, ...font(700) }}>Status</Text>
-
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-          {tiles.map((tile) => (
-            <StatusTile
-              key={tile.id}
-              label={tile.label}
-              value={tile.value}
-              fresh={tile.fresh}
-              lastSeenAtMs={tile.lastSeenAtMs}
-              tone={tile.tone}
-            />
-          ))}
-        </View>
-
-        <LinkHealth links={links} />
-
-        <View style={{ height: 1, backgroundColor: C.border }} />
-
-        <Text style={{ color: C.text, fontSize: 16, ...font(700) }}>Capabilities</Text>
-
-        {showBanner && <StalenessBanner lastSeenAtMs={lastSeenAtMs} />}
-
-        {items.length === 0 && (
-          <Text style={{ color: C.muted, fontSize: 13, ...font(500) }}>
-            {combo === 'live'
-              ? 'Waiting for the robot to say what it can do…'
-              : 'No capabilities published.'}
+    <ScrollView
+      style={{ flex: 1, backgroundColor: tokens.colors.background }}
+      contentContainerStyle={{
+        paddingHorizontal: tokens.spacing.screenPadding,
+        paddingTop: tokens.spacing.lg,
+        paddingBottom: 30,
+        gap: tokens.spacing.xl,
+      }}
+    >
+      <View style={{ gap: tokens.spacing.xs }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+          <Sun size={17} color={tokens.colors.warning} />
+          <Text
+            style={{
+              color: tokens.colors.textSecondary,
+              fontFamily: tokens.typography.fontFamily.semibold,
+              fontSize: tokens.typography.sizes.label,
+            }}
+          >
+            Wednesday, 25 November
           </Text>
-        )}
+        </View>
+        <PrototypePageTitle>Good morning, Amina.</PrototypePageTitle>
+      </View>
 
-        {items.map((item) => (
-          <Capability
-            key={item.id}
-            name={item.label}
-            title={item.action}
-            state={item.state}
-          />
-        ))}
-      </ScrollView>
-
-      {__DEV__ && (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Mio status. Open the map"
+        onPress={() => onNavigate('map')}
+        style={({ pressed }) => ({
+          overflow: 'hidden',
+          borderWidth: 1,
+          borderColor: tokens.colors.border,
+          borderRadius: tokens.shape.heroRadius,
+          backgroundColor: tokens.colors.selected,
+          opacity: pressed ? tokens.stateOpacity.pressed : 1,
+        })}
+      >
         <View
           style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: 8,
-            paddingHorizontal: 12,
-            paddingVertical: 10,
-            borderTopWidth: 1,
-            borderTopColor: C.border,
-            backgroundColor: C.surface,
+            position: 'relative',
+            height: heroImageHeight,
+            backgroundColor: tokens.colors.sky,
           }}
         >
-          {(Object.keys(COMBO_LABEL) as Combo[]).map((c) => (
-            <Pressable
-              key={c}
-              onPress={() => setCombo(c)}
+          <Image
+            source={require('../../assets/design-reference/mio-room.webp')}
+            resizeMode="contain"
+            style={{ width: '100%', height: '100%' }}
+            accessibilityLabel="Illustrated model of Mio in the living room"
+          />
+          <View
+            style={{
+              position: 'absolute',
+              top: 11,
+              left: 12,
+              right: 12,
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              gap: tokens.spacing.sm,
+            }}
+          >
+            <PrototypePill dotColor={robotOnline ? tokens.colors.success : tokens.colors.warning}>
+              {robotOnline ? 'Mio online' : 'Last known'}
+            </PrototypePill>
+            <PrototypePill tone="plain" icon={<Battery size={15} color={tokens.colors.text} />}>
+              {`${Math.round(battery)}%`}
+            </PrototypePill>
+          </View>
+        </View>
+        <View
+          style={{
+            minHeight: 69,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: tokens.spacing.md,
+            paddingHorizontal: 17,
+            paddingVertical: 14,
+            backgroundColor: tokens.colors.selected,
+          }}
+        >
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text
               style={{
-                borderRadius: 8,
-                paddingVertical: 6,
-                paddingHorizontal: 10,
-                backgroundColor: combo === c ? C.primary : C.card,
+                color: tokens.colors.text,
+                fontFamily: tokens.typography.fontFamily.bold,
+                fontSize: tokens.typography.sizes.status,
               }}
             >
+              {robotOnline ? 'Mio is resting' : 'Last seen resting'}
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <MapPin size={14} color={tokens.colors.textSecondary} />
               <Text
                 style={{
-                  color: combo === c ? '#FFFFFF' : C.text,
-                  fontSize: 12,
-                  ...font(600),
+                  color: tokens.colors.textSecondary,
+                  fontFamily: tokens.typography.fontFamily.regular,
+                  fontSize: tokens.typography.sizes.caption,
                 }}
               >
-                {COMBO_LABEL[c]}
+                Living room
               </Text>
-            </Pressable>
-          ))}
+            </View>
+          </View>
+          <View
+            style={{
+              width: 40,
+              height: 40,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 20,
+              backgroundColor: tokens.colors.neutralSurface,
+            }}
+          >
+            <ArrowUpRight size={19} color={tokens.colors.text} />
+          </View>
         </View>
-      )}
-    </View>
+      </Pressable>
+
+      <View style={{ gap: tokens.spacing.sm }}>
+        <PrototypeSectionTitle title="Quick actions" />
+        <View style={{ flexDirection: 'row', gap: tokens.spacing.sm }}>
+          <ActionShortcut
+            label="Drive"
+            icon={<Gamepad2 size={tokens.icons.shortcut} color={tokens.colors.text} />}
+            tint="sky"
+            onPress={() => onNavigate('controls')}
+            style={shortcutStyle}
+          />
+          <ActionShortcut
+            label="Camera"
+            icon={<Camera size={tokens.icons.shortcut} color={tokens.colors.text} />}
+            tint="mint"
+            onPress={() => onNavigate('camera')}
+            style={shortcutStyle}
+          />
+          <ActionShortcut
+            label="Call"
+            icon={<Phone size={tokens.icons.shortcut} color={tokens.colors.text} />}
+            tint="lavender"
+            onPress={() => onNavigate('call')}
+            style={shortcutStyle}
+          />
+          <ActionShortcut
+            label="Remind"
+            icon={<CalendarDays size={tokens.icons.shortcut} color={tokens.colors.text} />}
+            tint="butter"
+            onPress={() => onNavigate('schedule')}
+            style={shortcutStyle}
+          />
+        </View>
+      </View>
+
+      <View style={{ gap: tokens.spacing.sm }}>
+        <PrototypeSectionTitle
+          title="Coming up"
+          action="Schedule"
+          onAction={() => onNavigate('schedule')}
+        />
+        <PrototypeListCard>
+          {REMINDERS.map((item, index) => (
+            <PrototypeRow
+              key={item.name}
+              icon={item.icon === 'wifi'
+                ? <Wifi size={20} color={tokens.colors.text} />
+                : <CalendarDays size={20} color={tokens.colors.text} />}
+              title={item.name}
+              detail={item.detail}
+              tint={item.tint}
+              onPress={() => onNavigate('schedule')}
+              last={index === REMINDERS.length - 1}
+              end={
+                <Text
+                  style={{
+                    color: tokens.colors.text,
+                    fontFamily: tokens.typography.fontFamily.semibold,
+                    fontSize: tokens.typography.sizes.caption,
+                  }}
+                >
+                  {item.time}
+                </Text>
+              }
+            />
+          ))}
+        </PrototypeListCard>
+      </View>
+
+      <PrototypeCard style={{ paddingVertical: tokens.spacing.xs, paddingHorizontal: tokens.spacing.md }}>
+        <PrototypeRow
+          icon={<Wifi size={20} color={tokens.colors.text} />}
+          tint="sky"
+          title="Connection details"
+          detail={
+            bothConnected
+              ? 'Both connected'
+              : live.brain.fresh
+                ? 'Robot connection unavailable'
+                : live.status === 'connecting'
+                  ? 'Connecting to the Brain'
+                  : live.reason ?? 'Brain disconnected'
+          }
+          onPress={onOpenRobot}
+          last
+        />
+      </PrototypeCard>
+    </ScrollView>
   )
 }
