@@ -5,15 +5,18 @@ import {
   Shield,
 } from 'lucide-react-native'
 import { Pressable, ScrollView, Text, View } from 'react-native'
-import { PrototypeBanner, PrototypePageTitle, PrototypeSectionTitle } from '../components/prototype/Primitives'
+import { PrototypePageTitle, PrototypeSectionTitle } from '../components/prototype/Primitives'
+import { AlertList } from '../components/AlertList'
 import { useDesignTokens } from '../design-system/DesignSystemProvider'
 import type { ExistingScreen } from '../navigation/routes'
+import type { LiveLink } from '../capabilities/hooks'
 
 interface ActivityHubScreenProps {
+  live: LiveLink
   onNavigate: (screen: ExistingScreen) => void
 }
 
-export function ActivityHubScreen({ onNavigate }: ActivityHubScreenProps) {
+export function ActivityHubScreen({ live, onNavigate }: ActivityHubScreenProps) {
   const tokens = useDesignTokens()
   return (
     <ScrollView
@@ -40,7 +43,7 @@ export function ActivityHubScreen({ onNavigate }: ActivityHubScreenProps) {
         onAction={() => onNavigate('notifications')}
       />
 
-      <PrototypeBanner tone="info">Live alerts aren’t available yet.</PrototypeBanner>
+      <AlertList live={live} />
     </ScrollView>
   )
 }

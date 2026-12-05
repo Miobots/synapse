@@ -103,3 +103,13 @@ export function mergeCapabilities(sources: CapabilitySources): MergedCapabilitie
     lastSeenAtMs: lastSeenAtMs > 0 ? lastSeenAtMs : undefined,
   }
 }
+
+/**
+ * The state of a control that sends a command for capability `id`. Commands go through the Brain,
+ * so with the link down that is the reason, whatever the robot last said. A capability the robot
+ * never announced is not ours to assume: it is unavailable, and says so.
+ */
+export function commandState(items: RenderedCapability[], id: string, linkUp: boolean): CapabilityState {
+  if (!linkUp) return { status: 'unavailable', reason: REASON_FOR_HALF.brain }
+  return items.find((item) => item.id === id)?.state ?? { status: 'unavailable', reason: "Mio hasn't said it can do this." }
+}

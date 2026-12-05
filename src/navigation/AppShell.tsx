@@ -15,6 +15,7 @@ import { PrototypeDestinationScreen } from '../screens/PrototypeDestinationScree
 import { ApprovalCard } from '../components/ApprovalCard'
 import { usePushRegistration } from '../push/usePushRegistration'
 import { useBrainLink } from '../capabilities/hooks'
+import { unackedCount } from '../alerts/feed'
 import { popRoute, pushRoute, rootTabForRoute, selectRootTab } from './routes'
 import type { AppRoute, ExistingScreen, RootTab } from './routes'
 import { PrototypeButton } from '../components/prototype/Primitives'
@@ -54,6 +55,7 @@ function ShellNavigation({
   const route = routes[routes.length - 1] ?? 'home'
   const activeTab = rootTabForRoute(route)
   const canGoBack = routes.length > 1
+  const criticalAlerts = unackedCount(live.alerts, 'critical')
 
   const navigate = useCallback((screen: ExistingScreen) => {
     setRoutes((current) => pushRoute(current, screen))
@@ -132,7 +134,7 @@ function ShellNavigation({
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Open activity"
+          accessibilityLabel={criticalAlerts > 0 ? `Open activity, ${criticalAlerts} critical alerts` : 'Open activity'}
           onPress={openActivity}
           style={{
             width: 42,
@@ -146,13 +148,33 @@ function ShellNavigation({
           }}
         >
           <Bell size={19} color={tokens.colors.text} />
+          {criticalAlerts > 0 && (
+            <View
+              style={{
+                position: 'absolute',
+                top: -4,
+                right: -4,
+                minWidth: 18,
+                height: 18,
+                paddingHorizontal: 4,
+                borderRadius: 9,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: tokens.colors.danger,
+              }}
+            >
+              <Text style={{ color: tokens.colors.onBrand, fontSize: 11, fontFamily: tokens.typography.fontFamily.bold }}>
+                {criticalAlerts}
+              </Text>
+            </View>
+          )}
         </Pressable>
       </View>
 
       <View style={{ flex: 1, position: 'relative' }}>
         {route === 'home' && <HomeScreen live={live} onNavigate={navigate} onOpenRobot={openRobot} />}
         {route === 'robot' && <RobotHubScreen live={live} onNavigate={navigate} />}
-        {route === 'activity' && <ActivityHubScreen onNavigate={navigate} />}
+        {route === 'activity' && <ActivityHubScreen live={live} onNavigate={navigate} />}
         {route === 'household' && <HouseholdHubScreen onNavigate={navigate} />}
         {route === 'map' && <MapScreen live={live} />}
         {(route === 'devices' || route === 'audit') && (

@@ -20,6 +20,7 @@ export interface CapabilityPresentation {
 export const CAPABILITY_PRESENTATION: Record<string, CapabilityPresentation> = {
   [HeartCapabilities.DRIVING]: { label: 'Driving', action: 'Drive', half: 'heart' },
   [HeartCapabilities.DOCKING]: { label: 'Docking', action: 'Dock', half: 'heart' },
+  [HeartCapabilities.PATROL]: { label: 'Patrol', action: 'Start patrol', half: 'heart' },
   [HeartCapabilities.RECORDING]: { label: 'Recording', action: 'Start recording', half: 'heart' },
   [HeartCapabilities.LOCAL_VOICE]: { label: 'Local voice', action: 'Speak', half: 'heart' },
   [HeartCapabilities.ROBOT_HEALTH]: { label: 'Robot health', action: 'Check health', half: 'heart' },

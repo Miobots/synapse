@@ -10,6 +10,7 @@ import {
 import { ScrollView, Text, View } from 'react-native'
 import { PrototypeCard, PrototypePageTitle, PrototypePill, PrototypeRow, PrototypeSectionTitle } from '../components/prototype/Primitives'
 import { Capability } from '../components/Capability'
+import { RunControls } from '../components/RunControls'
 import { useDesignTokens } from '../design-system/DesignSystemProvider'
 import { useCapabilities, type LiveLink } from '../capabilities/hooks'
 import type { ExistingScreen } from '../navigation/routes'
@@ -163,6 +164,8 @@ export function RobotHubScreen({ live, onNavigate }: RobotHubScreenProps) {
           last
         />
       </View>
+
+      <RunControls live={live} />
 
       <PrototypeCard style={{ gap: tokens.spacing.md }}>
         <PrototypeSectionTitle title="Capabilities" />
