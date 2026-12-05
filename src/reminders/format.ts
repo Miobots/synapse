@@ -6,8 +6,10 @@
  */
 
 import {
+  ID_PATTERN,
   LOCAL_DATE_PATTERN,
   LOCAL_TIME_PATTERN,
+  REMINDER_TEXT_MAX,
   WEEKDAYS,
   type Reminder,
   type ReminderEntry,
@@ -126,16 +128,13 @@ export function draftFrom(
   }
 }
 
-/** The protocol's limits on a reminder (protocol `Reminder`); the Brain refuses anything else. */
-export const REMINDER_ID = /^[A-Za-z0-9_-]{1,64}$/
-export const MAX_REMINDER_TEXT = 200
-
 /** The form as a `reminder.upsert`, or what to fix first. */
 export function reminderFromDraft(draft: ReminderDraft, nowMs: number): { reminder: Reminder } | { error: string } {
   const text = draft.text.trim()
   if (!text) return { error: 'Say what to remind.' }
-  if (text.length > MAX_REMINDER_TEXT) return { error: `Keep it to ${MAX_REMINDER_TEXT} characters.` }
-  if (!REMINDER_ID.test(draft.reminder_id)) return { error: 'This reminder has an id the Brain cannot take. Close the form and start again.' }
+  // The protocol's limits (`Reminder`); the Brain refuses anything else.
+  if (text.length > REMINDER_TEXT_MAX) return { error: `Keep it to ${REMINDER_TEXT_MAX} characters.` }
+  if (!ID_PATTERN.test(draft.reminder_id)) return { error: 'This reminder has an id the Brain cannot take. Close the form and start again.' }
   const time = draft.time.trim()
   if (!LOCAL_TIME_PATTERN.test(time)) return { error: 'Time is 24-hour HH:MM, like 07:30 or 21:00.' }
   let rule: ReminderRule
