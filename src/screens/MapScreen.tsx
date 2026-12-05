@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
+import { MapPin } from 'lucide-react-native'
 import { useTheme } from '../context/ThemeContext'
+import { useDesignTokens } from '../design-system/DesignSystemProvider'
+import { PrototypeCard, PrototypePageTitle, PrototypePill } from '../components/prototype/Primitives'
 import { font } from '../theme'
 import { formatTime } from '../utils/format'
 import { MapView } from '../components/MapView'
@@ -25,6 +28,7 @@ const SIZES = [64, 128, 256] as const
  */
 export function MapScreen({ live }: { live: LiveLink }) {
   const { theme: C } = useTheme()
+  const tokens = useDesignTokens()
 
   const [connected, setConnected] = useState(true)
   const [ticking, setTicking] = useState(true)
@@ -129,50 +133,79 @@ export function MapScreen({ live }: { live: LiveLink }) {
   }, [driveState.status, demoTaps, live.mapFresh])
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <View
-        style={{
-          flex: 1,
-          margin: 16,
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: C.border,
-          overflow: 'hidden',
-          backgroundColor: C.mapUnknown,
+    <View style={{ flex: 1, backgroundColor: tokens.colors.background }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{
+          paddingHorizontal: tokens.spacing.screenPadding,
+          paddingTop: tokens.spacing.lg,
+          paddingBottom: tokens.spacing.lg,
+          gap: tokens.spacing.md,
         }}
       >
-        {grid ? (
-          <MapView grid={grid} pose={pose} perCell={perCell} onTap={ask} />
-        ) : (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: C.muted, fontSize: 14, ...font(500) }}>
-              Waiting for the robot's map…
+        <PrototypePageTitle>Map</PrototypePageTitle>
+        <View style={{ flexDirection: 'row', gap: tokens.spacing.sm }}>
+          <MapMode label="Go to" selected />
+          <MapMode label="Room" />
+          <MapMode label="No-go zone" />
+          <MapMode label="Patrol route" />
+        </View>
+        <PrototypeCard style={{ gap: tokens.spacing.md }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: tokens.spacing.sm }}>
+            <Text style={{ color: tokens.colors.text, fontFamily: tokens.typography.fontFamily.bold, fontSize: tokens.typography.sizes.body }}>
+              Robot map
             </Text>
+            <PrototypePill tone={fresh ? 'mint' : 'plain'} icon={<MapPin size={14} color={tokens.colors.text} />}>
+              {live.map ? 'Mio’s map' : __DEV__ && grid ? 'Demo map' : 'Map unavailable'}
+            </PrototypePill>
           </View>
-        )}
-
-        {!fresh && grid && (
           <View
             style={{
-              position: 'absolute',
-              top: 12,
-              left: 12,
-              borderRadius: 8,
-              paddingVertical: 4,
-              paddingHorizontal: 10,
-              backgroundColor: C.surface,
-              borderWidth: 1,
-              borderColor: C.yellow,
+              height: 260,
+              overflow: 'hidden',
+              borderRadius: tokens.shape.cardRadius,
+              backgroundColor: C.mapUnknown,
             }}
           >
-            <Text style={{ color: C.yellow, fontSize: 12, ...font(700) }}>
-              Cached · {formatTime(lastSeenAtMs)}
-            </Text>
-          </View>
-        )}
-      </View>
+            {grid ? (
+              <MapView grid={grid} pose={pose} perCell={perCell} onTap={ask} />
+            ) : (
+              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: C.muted, fontSize: 14, ...font(500) }}>
+                  Waiting for the robot's map…
+                </Text>
+              </View>
+            )}
 
-      <DriveStatus state={driveState} gridPresent={!!grid} demo={!live.map && !demoTaps} staleMap={!!live.map && !live.mapFresh} outcome={outcome} />
+            {!fresh && grid && (
+              <View
+                style={{
+                  position: 'absolute',
+                  top: 12,
+                  left: 12,
+                  borderRadius: tokens.shape.pillRadius,
+                  paddingVertical: tokens.spacing.xs,
+                  paddingHorizontal: tokens.spacing.sm,
+                  backgroundColor: tokens.colors.surface,
+                  borderWidth: tokens.shape.borderWidth,
+                  borderColor: tokens.colors.warning,
+                }}
+              >
+                <Text style={{ color: tokens.colors.warning, fontSize: tokens.typography.sizes.caption, ...font(700) }}>
+                  Cached · {formatTime(lastSeenAtMs)}
+                </Text>
+              </View>
+            )}
+          </View>
+          <Text style={{ color: tokens.colors.textSecondary, fontSize: tokens.typography.sizes.caption }}>
+            {live.map && fresh
+              ? 'Tap a point on the live map to ask the Brain to navigate.'
+              : 'Named rooms and route editing are not available with the current map data.'}
+          </Text>
+        </PrototypeCard>
+
+        <DriveStatus state={driveState} gridPresent={!!grid} demo={!live.map && !demoTaps} staleMap={!!live.map && !live.mapFresh} outcome={outcome} />
+      </ScrollView>
 
       {__DEV__ && (
         <DevHud
@@ -190,6 +223,36 @@ export function MapScreen({ live }: { live: LiveLink }) {
           onDemoTaps={setDemoTaps}
         />
       )}
+    </View>
+  )
+}
+
+function MapMode({ label, selected = false }: { label: string; selected?: boolean }) {
+  const tokens = useDesignTokens()
+  return (
+    <View
+      style={{
+        flex: 1,
+        minHeight: 44,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: tokens.spacing.xs,
+        borderWidth: tokens.shape.borderWidth,
+        borderColor: selected ? tokens.colors.brand : tokens.colors.border,
+        borderRadius: tokens.shape.buttonRadius,
+        backgroundColor: selected ? tokens.colors.selected : tokens.colors.surface,
+      }}
+    >
+      <Text
+        numberOfLines={1}
+        style={{
+          color: selected ? tokens.colors.brand : tokens.colors.textSecondary,
+          fontFamily: tokens.typography.fontFamily.semibold,
+          fontSize: tokens.typography.sizes.caption,
+        }}
+      >
+        {label}
+      </Text>
     </View>
   )
 }
