@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ComponentRef } from 'react'
-import { ScrollView, Text, TextInput, View } from 'react-native'
-import { Topics, type AuditView } from '@miobots/protocol'
+import { Alert, ScrollView, Switch, Text, TextInput, View } from 'react-native'
+import { Topics, type AuditView, type PairedDevice } from '@miobots/protocol'
 import { AlertTriangle, Bell, CheckCircle2, FileText, Laptop, Plus, Shield } from 'lucide-react-native'
 import { auditLine, chainBanner } from '../approvals/format'
 import { pairingCode } from '../pairing/code'
+import { DESKTOP_APPROVAL_RISK, desktopApprovalSwitch } from '../pairing/desktopApproval'
 import type { LiveLink } from '../capabilities/hooks'
 import { useDesignTokens } from '../design-system/DesignSystemProvider'
 import type { ExistingScreen } from '../navigation/routes'
@@ -68,6 +69,25 @@ export function DevicesScreen({ live, pushStatus, focusAudit = false, onNavigate
     setSwitching(false)
     if (result.status !== 'accepted') setSwitchError(result.reason ?? 'The Brain said no.')
   }, [command])
+
+  // "Approve on this laptop" (BRAIN_DECISIONS 31): like the kill switch, the Brain's state from
+  // `sys.devices`, never assumed after a tap. Turning it on asks first; turning it off never does.
+  const [approvalSwitching, setApprovalSwitching] = useState<string>()
+  const [approvalError, setApprovalError] = useState<string>()
+  const sendDesktopApproval = useCallback(async (deviceId: string, enabled: boolean) => {
+    setApprovalSwitching(deviceId)
+    setApprovalError(undefined)
+    const result = await command(Topics.SYS_DESKTOP_APPROVAL, { device_id: deviceId, enabled })
+    setApprovalSwitching(undefined)
+    if (result.status !== 'accepted') setApprovalError(result.reason ?? 'The Brain said no.')
+  }, [command])
+  const toggleDesktopApproval = useCallback((device: PairedDevice, enabled: boolean) => {
+    if (!enabled) return void sendDesktopApproval(device.device_id, false)
+    Alert.alert(`Approve on ${device.name}?`, DESKTOP_APPROVAL_RISK, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Turn on', style: 'destructive', onPress: () => void sendDesktopApproval(device.device_id, true) },
+    ])
+  }, [sendDesktopApproval])
 
   // The activity log (S5.2) is fetched every time and kept only while this screen shows it: a copy
   // of a tamper-evident log defeats its purpose.
@@ -159,19 +179,39 @@ export function DevicesScreen({ live, pushStatus, focusAudit = false, onNavigate
               // A list kept from before the link dropped can't say who is online now.
               const online = connected && device.online
               const status = online ? 'Online' : connected ? 'Offline' : 'Status unknown'
+              const approval = desktopApprovalSwitch(device, connected)
               return (
-                <PrototypeRow
-                  key={device.device_id}
-                  icon={<Laptop size={20} color={tokens.colors.text} />}
-                  tint="sky"
-                  title={device.name}
-                  detail={`${status} · paired ${new Date(device.paired_at).toLocaleDateString()}`}
-                  end={<PrototypePill tone={online ? 'mint' : 'plain'}>{status}</PrototypePill>}
-                  last={index === live.pairedDevices.length - 1}
-                />
+                <View key={device.device_id}>
+                  <PrototypeRow
+                    icon={<Laptop size={20} color={tokens.colors.text} />}
+                    tint="sky"
+                    title={device.name}
+                    detail={`${status} · paired ${new Date(device.paired_at).toLocaleDateString()}`}
+                    end={<PrototypePill tone={online ? 'mint' : 'plain'}>{status}</PrototypePill>}
+                    last
+                  />
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.md, paddingBottom: tokens.spacing.sm }}>
+                    <View style={{ flex: 1, gap: tokens.spacing.xxs }}>
+                      <Text style={{ color: tokens.colors.text, fontFamily: tokens.typography.fontFamily.semibold, fontSize: tokens.typography.sizes.bodySmall }}>
+                        Approve on this laptop
+                      </Text>
+                      <Text style={{ color: tokens.colors.textSecondary, fontSize: tokens.typography.sizes.caption, lineHeight: 17 }}>
+                        {approvalSwitching === device.device_id ? 'Updating…' : approval.detail}
+                      </Text>
+                    </View>
+                    <Switch
+                      value={approval.on}
+                      disabled={!!approval.disabledReason || approvalSwitching !== undefined}
+                      onValueChange={(enabled) => toggleDesktopApproval(device, enabled)}
+                      accessibilityLabel={`Approve on ${device.name}`}
+                    />
+                  </View>
+                  {index < live.pairedDevices.length - 1 && <View style={{ height: 1, backgroundColor: tokens.colors.border }} />}
+                </View>
               )
             })
           )}
+          {approvalError && <PrototypeBanner tone="danger">{approvalError}</PrototypeBanner>}
           <PrototypeButton
             variant="soft"
             onPress={() => {
