@@ -467,4 +467,29 @@ describe('createBrainLink', () => {
     assert.equal('audit' in seen.at(-1)!, false, 'the log is never kept in the snapshot')
     link.stop()
   })
+
+  it('keeps the reminders from reminder.snapshot and from a reminder ACK, ignores a malformed one, and keeps them across a drop (S3.1)', async () => {
+    const { link, socket } = start()
+    socket.onopen!()
+    socket.deliver(welcome(true))
+    const view = { reminders: [{ reminder_id: '01A', text: 'tea', rule: { freq: 'daily' as const, time: '17:00' }, tz: 'Asia/Karachi', next_due_ms: 5 }], firings: [] }
+    socket.deliver(newEnvelope({ kind: Kind.EVT, topic: Topics.REMINDER_SNAPSHOT, payload: view, seq: hubSeq }))
+    assert.deepEqual(seen.at(-1)!.reminders, view)
+    assert.equal(typeof seen.at(-1)!.remindersAtMs, 'number')
+
+    socket.deliver(newEnvelope({ kind: Kind.EVT, topic: Topics.REMINDER_SNAPSHOT, payload: { reminders: [{ reminder_id: '01A' }], firings: [] } as never, seq: hubSeq }))
+    assert.deepEqual(seen.at(-1)!.reminders, view)
+
+    const outcome = link.command(Topics.REMINDER_DELETE, { reminder_id: '01A' })
+    const sent = decode(socket.sent[socket.sent.length - 1]!)
+    const after = { reminders: [], firings: [] }
+    socket.deliver(newEnvelope({ kind: Kind.ACK, topic: Topics.REMINDER_DELETE, corr_id: sent.corr_id, payload: { accepted: true, reminders: after }, seq: hubSeq }))
+    assert.deepEqual(await outcome, { status: 'accepted' })
+    assert.deepEqual(seen.at(-1)!.reminders, after)
+
+    socket.close()
+    assert.equal(seen.at(-1)!.status, 'offline')
+    assert.deepEqual(seen.at(-1)!.reminders, after, 'a cache, shown with its time, not dropped')
+    link.stop()
+  })
 })
