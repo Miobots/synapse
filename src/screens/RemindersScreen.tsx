@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { AlarmClock, AlertTriangle, CalendarDays, Plus } from 'lucide-react-native'
 import { Topics, WEEKDAYS, type ReminderEntry, type ReminderRule } from '@miobots/protocol'
@@ -16,14 +16,15 @@ import {
 } from '../components/prototype/Primitives'
 import {
   DAY_LABEL,
+  canSnooze,
   draftFrom,
   outcomeText,
-  phoneZone,
   reminderDetail,
   reminderFromDraft,
   remindersState,
   ruleInWords,
   whenInWords,
+  zoneNote,
   type ReminderDraft,
 } from '../reminders/format'
 
@@ -54,6 +55,8 @@ export function RemindersScreen({ live }: { live: LiveLink }) {
   const [formError, setFormError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [snoozeNote, setSnoozeNote] = useState<string>()
+  const [snoozing, setSnoozing] = useState(false)
+  const snoozeInFlight = useRef(false) // a second tap before the re-render must not send a second snooze
 
   const open = useCallback((entry?: ReminderEntry) => {
     setFormError(undefined)
@@ -63,7 +66,7 @@ export function RemindersScreen({ live }: { live: LiveLink }) {
 
   const save = useCallback(async () => {
     if (!draft) return
-    const built = reminderFromDraft(draft, phoneZone(), Date.now())
+    const built = reminderFromDraft(draft, Date.now())
     if ('error' in built) return setFormError(built.error)
     setBusy(true)
     const failure = outcomeText(await command(Topics.REMINDER_UPSERT, built.reminder))
@@ -73,7 +76,7 @@ export function RemindersScreen({ live }: { live: LiveLink }) {
   }, [command, draft])
 
   const remove = useCallback(async () => {
-    if (!draft?.reminder_id) return
+    if (!draft?.existing) return
     setBusy(true)
     const failure = outcomeText(await command(Topics.REMINDER_DELETE, { reminder_id: draft.reminder_id }))
     setBusy(false)
@@ -82,9 +85,17 @@ export function RemindersScreen({ live }: { live: LiveLink }) {
   }, [command, draft])
 
   const snooze = useCallback(async (occurrenceId: string) => {
+    if (snoozeInFlight.current) return
+    snoozeInFlight.current = true
+    setSnoozing(true)
     setSnoozeNote(undefined)
-    const failure = outcomeText(await command(Topics.REMINDER_SNOOZE, { occurrence_id: occurrenceId, minutes: SNOOZE_MINUTES }))
-    setSnoozeNote(failure ?? `Snoozed: Mio will say it again in ${SNOOZE_MINUTES} minutes.`)
+    try {
+      const failure = outcomeText(await command(Topics.REMINDER_SNOOZE, { occurrence_id: occurrenceId, minutes: SNOOZE_MINUTES }))
+      setSnoozeNote(failure ?? `Snoozed: Mio will say it again in ${SNOOZE_MINUTES} minutes.`)
+    } finally {
+      snoozeInFlight.current = false
+      setSnoozing(false)
+    }
   }, [command])
 
   const text = (size: number, color = tokens.colors.textSecondary) => ({ color, fontSize: size, lineHeight: size + 6 })
@@ -123,7 +134,7 @@ export function RemindersScreen({ live }: { live: LiveLink }) {
                 icon={<CalendarDays size={20} color={tokens.colors.text} />}
                 tint="butter"
                 title={entry.text}
-                detail={`${ruleInWords(entry.rule)} · ${reminderDetail(entry, view, now)}`}
+                detail={[ruleInWords(entry.rule), zoneNote(entry.tz), reminderDetail(entry, view, now)].filter(Boolean).join(' · ')}
                 onPress={state.editable ? () => open(entry) : undefined}
                 last={index === view.reminders.length - 1}
               />
@@ -149,15 +160,17 @@ export function RemindersScreen({ live }: { live: LiveLink }) {
                 detail={`Announced ${whenInWords(firing.fired_at_ms, now)}`}
                 last={index === view.firings.length - 1}
                 end={
-                  state.editable && view.reminders.some((r) => r.reminder_id === firing.reminder_id) ? (
+                  state.editable && canSnooze(view, firing) ? (
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Snooze ${firing.text} for ${SNOOZE_MINUTES} minutes`}
+                      accessibilityState={{ disabled: snoozing, busy: snoozing }}
+                      disabled={snoozing}
                       onPress={() => void snooze(firing.occurrence_id)}
                       style={{ minHeight: tokens.dimensions.touchTarget, justifyContent: 'center', paddingHorizontal: tokens.spacing.sm }}
                     >
                       <Text style={{ color: tokens.colors.brand, fontFamily: tokens.typography.fontFamily.bold, fontSize: tokens.typography.sizes.label }}>
-                        Snooze {SNOOZE_MINUTES} min
+                        {snoozing ? 'Snoozing…' : `Snooze ${SNOOZE_MINUTES} min`}
                       </Text>
                     </Pressable>
                   ) : undefined
@@ -168,7 +181,7 @@ export function RemindersScreen({ live }: { live: LiveLink }) {
         )}
       </ScrollView>
 
-      <BottomSheet visible={!!draft} title={draft?.reminder_id ? 'Edit reminder' : 'New reminder'} onClose={() => setDraft(undefined)}>
+      <BottomSheet visible={!!draft} title={draft?.existing ? 'Edit reminder' : 'New reminder'} onClose={() => setDraft(undefined)}>
         {draft && (
           <>
             <FormField label="What to remind" value={draft.text} onChangeText={(t) => edit({ text: t })} placeholder="Take your medicine" maxLength={200} />
@@ -195,18 +208,18 @@ export function RemindersScreen({ live }: { live: LiveLink }) {
                 })}
               </View>
             )}
-            <FormField label="Time" value={draft.time} onChangeText={(t) => edit({ time: t })} placeholder="21:00" helperText="24-hour HH:MM" keyboardType="numbers-and-punctuation" maxLength={5} />
+            <FormField label="Time" value={draft.time} onChangeText={(t) => edit({ time: t })} placeholder="21:00" helperText={`24-hour HH:MM, ${draft.tz} time`} keyboardType="numbers-and-punctuation" maxLength={5} />
             {formError && <PrototypeBanner tone="danger">{formError}</PrototypeBanner>}
             {!state.editable && state.note && <PrototypeBanner tone="warning">{state.note}</PrototypeBanner>}
             <PrototypeButton disabled={busy || !state.editable} onPress={save}>
               {busy ? 'Saving…' : 'Save'}
             </PrototypeButton>
-            {draft.reminder_id && (
+            {draft.existing && (
               <PrototypeButton variant="danger" disabled={busy || !state.editable} onPress={remove}>
                 Delete reminder
               </PrototypeButton>
             )}
-            {draft.reminder_id && (
+            {draft.existing && (
               <Text style={text(tokens.typography.sizes.caption)}>Deleting stops future times. What Mio already announced stays in the history.</Text>
             )}
           </>

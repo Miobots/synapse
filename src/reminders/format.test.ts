@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  canSnooze,
   draftFrom,
   newReminderId,
   outcomeText,
@@ -9,6 +10,7 @@ import {
   remindersState,
   ruleInWords,
   whenInWords,
+  zoneNote,
 } from './format.ts'
 
 // Phone-local instants, so these hold in any zone the tests run in.
@@ -42,17 +44,36 @@ describe('rules in words (S3.1)', () => {
 })
 
 describe('the form', () => {
-  const draft = { ...draftFrom(undefined, NOW), text: ' Water the plants ', time: '18:30' }
+  const draft = { ...draftFrom(undefined, NOW, 'Asia/Karachi', () => 'ID1'), text: ' Water the plants ', time: '18:30' }
 
   it('a new one-off defaults to today and becomes a reminder.upsert with a minted id and the phone zone', () => {
     assert.equal(draft.date, '2026-12-05')
-    assert.deepEqual(reminderFromDraft(draft, 'Asia/Karachi', NOW, () => 'ID1'), {
+    assert.equal(draft.existing, false)
+    assert.deepEqual(reminderFromDraft(draft, NOW), {
       reminder: { reminder_id: 'ID1', text: 'Water the plants', rule: { freq: 'once', date: '2026-12-05', time: '18:30' }, tz: 'Asia/Karachi' },
     })
   })
 
+  it('the id is minted once when the form opens, so a retried Save is the same reminder', () => {
+    let minted = 0
+    const fresh = { ...draftFrom(undefined, NOW, 'UTC', () => `ID${++minted}`), text: 'tea', freq: 'daily' as const, time: '17:00' }
+    const first = reminderFromDraft(fresh, NOW)
+    const retry = reminderFromDraft(fresh, NOW + 5_000)
+    assert.equal(minted, 1)
+    assert.ok('reminder' in first && 'reminder' in retry)
+    assert.equal(first.reminder.reminder_id, retry.reminder.reminder_id)
+    assert.match(draftFrom(undefined, NOW).reminder_id, /^[0-9A-HJKMNP-TV-Z]{26}$/)
+  })
+
+  it("holds to the protocol's limits: 1 to 200 characters after trimming, and a well-formed id", () => {
+    assert.ok('reminder' in reminderFromDraft({ ...draft, text: ` ${'a'.repeat(200)} ` }, NOW))
+    assert.deepEqual(reminderFromDraft({ ...draft, text: 'a'.repeat(201) }, NOW), { error: 'Keep it to 200 characters.' })
+    assert.ok('error' in reminderFromDraft({ ...draft, text: ' \n\t ' }, NOW))
+    for (const reminder_id of ['', 'a b', 'x'.repeat(65), 'r@1']) assert.ok('error' in reminderFromDraft({ ...draft, reminder_id }, NOW), reminder_id)
+  })
+
   it('refuses what the Brain would: no words, a bad time, a past or impossible date, weekly with no day', () => {
-    const error = (d: Partial<typeof draft>) => 'error' in reminderFromDraft({ ...draft, ...d }, 'UTC', NOW)
+    const error = (d: Partial<typeof draft>) => 'error' in reminderFromDraft({ ...draft, ...d }, NOW)
     assert.ok(error({ text: '  ' }))
     assert.ok(error({ time: '7:30' }))
     assert.ok(error({ time: '24:00' }))
@@ -64,8 +85,9 @@ describe('the form', () => {
 
   it('an edit keeps its id and zone, and weekly days go out in mon…sun order', () => {
     const entry = { reminder_id: 'R9', text: 'bins', rule: { freq: 'weekly' as const, time: '07:00', days: ['mon' as const] }, tz: 'Europe/London' }
-    const edit = { ...draftFrom(entry, NOW), days: ['sun' as const, 'mon' as const] }
-    assert.deepEqual(reminderFromDraft(edit, 'Asia/Karachi', NOW), {
+    const edit = { ...draftFrom(entry, NOW, 'Asia/Karachi'), days: ['sun' as const, 'mon' as const] }
+    assert.equal(edit.existing, true)
+    assert.deepEqual(reminderFromDraft(edit, NOW), {
       reminder: { reminder_id: 'R9', text: 'bins', rule: { freq: 'weekly', time: '07:00', days: ['mon', 'sun'] }, tz: 'Europe/London' },
     })
   })
@@ -75,6 +97,22 @@ describe('the form', () => {
     const b = newReminderId(2_000)
     assert.match(a, /^[0-9A-HJKMNP-TV-Z]{26}$/)
     assert.ok(a < b)
+  })
+})
+
+describe('snooze and zones', () => {
+  it('offers snooze only on the latest firing of a reminder that still exists', () => {
+    const entry = { reminder_id: 'a', text: 'tea', rule: { freq: 'daily' as const, time: '21:00' }, tz: 'UTC' }
+    const newest = { occurrence_id: 'a@2', reminder_id: 'a', text: 'tea', fired_at_ms: at(5, 9) }
+    const older = { occurrence_id: 'a@1', reminder_id: 'a', text: 'tea', fired_at_ms: at(4, 21) }
+    const gone = { occurrence_id: 'b@1', reminder_id: 'b', text: 'bins', fired_at_ms: at(5, 8) }
+    const view = { reminders: [entry], firings: [newest, gone, older] }
+    assert.deepEqual(view.firings.map((f) => canSnooze(view, f)), [true, false, false])
+  })
+
+  it("names the zone only when it is not the phone's", () => {
+    assert.equal(zoneNote('Asia/Karachi', 'Asia/Karachi'), undefined)
+    assert.equal(zoneNote('Europe/London', 'Asia/Karachi'), 'Europe/London time')
   })
 })
 

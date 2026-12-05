@@ -72,12 +72,31 @@ export function lastFiring(view: ReminderView, reminderId: string): ReminderFiri
   return view.firings.find((f) => f.reminder_id === reminderId)
 }
 
+/** Whether a snooze may be offered for this firing: only the latest of a reminder that still exists. */
+export function canSnooze(view: ReminderView, firing: ReminderFiring): boolean {
+  return view.reminders.some((r) => r.reminder_id === firing.reminder_id) &&
+    lastFiring(view, firing.reminder_id)?.occurrence_id === firing.occurrence_id
+}
+
+/** The zone to show beside a time, or undefined when it is the phone's own. */
+export function zoneNote(tz: string, phone: string = phoneZone()): string | undefined {
+  return tz === phone ? undefined : `${tz} time`
+}
+
 /** What the form holds. Strings throughout, as typed; checked only on save. */
 export interface ReminderDraft {
-  /** Set when editing; a new reminder gets its id on save. */
-  reminder_id?: string
-  /** Kept when editing, so an edit does not move a reminder to the phone's zone. */
-  tz?: string
+  /**
+   * Minted when a new reminder's form opens and kept across every Save tap, so a create retried
+   * after a timeout is the same reminder, not a second one.
+   */
+  reminder_id: string
+  /** False for a new reminder. */
+  existing: boolean
+  /**
+   * Kept when editing, so an edit does not move a reminder to the phone's zone. A new one takes the
+   * phone's zone: the Brain does not tell the app the household's, so the form shows which it is.
+   */
+  tz: string
   text: string
   freq: ReminderRule['freq']
   date: string
@@ -85,13 +104,19 @@ export interface ReminderDraft {
   days: Weekday[]
 }
 
-export function draftFrom(entry: ReminderEntry | undefined, nowMs: number): ReminderDraft {
+export function draftFrom(
+  entry: ReminderEntry | undefined,
+  nowMs: number,
+  tz: string = phoneZone(),
+  mintId: () => string = () => newReminderId(nowMs),
+): ReminderDraft {
   const today = new Date(nowMs)
   const date = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
-  if (!entry) return { text: '', freq: 'once', date, time: '', days: [] }
+  if (!entry) return { reminder_id: mintId(), existing: false, tz, text: '', freq: 'once', date, time: '', days: [] }
   const { rule } = entry
   return {
     reminder_id: entry.reminder_id,
+    existing: true,
     tz: entry.tz,
     text: entry.text,
     freq: rule.freq,
@@ -101,15 +126,16 @@ export function draftFrom(entry: ReminderEntry | undefined, nowMs: number): Remi
   }
 }
 
-/** The form as a `reminder.upsert`, or what to fix first. `tz` is the phone's zone, for a new one. */
-export function reminderFromDraft(
-  draft: ReminderDraft,
-  tz: string,
-  nowMs: number,
-  mintId: () => string = () => newReminderId(nowMs),
-): { reminder: Reminder } | { error: string } {
+/** The protocol's limits on a reminder (protocol `Reminder`); the Brain refuses anything else. */
+export const REMINDER_ID = /^[A-Za-z0-9_-]{1,64}$/
+export const MAX_REMINDER_TEXT = 200
+
+/** The form as a `reminder.upsert`, or what to fix first. */
+export function reminderFromDraft(draft: ReminderDraft, nowMs: number): { reminder: Reminder } | { error: string } {
   const text = draft.text.trim()
   if (!text) return { error: 'Say what to remind.' }
+  if (text.length > MAX_REMINDER_TEXT) return { error: `Keep it to ${MAX_REMINDER_TEXT} characters.` }
+  if (!REMINDER_ID.test(draft.reminder_id)) return { error: 'This reminder has an id the Brain cannot take. Close the form and start again.' }
   const time = draft.time.trim()
   if (!LOCAL_TIME_PATTERN.test(time)) return { error: 'Time is 24-hour HH:MM, like 07:30 or 21:00.' }
   let rule: ReminderRule
@@ -131,7 +157,7 @@ export function reminderFromDraft(
   } else {
     rule = { freq: draft.freq, time }
   }
-  return { reminder: { reminder_id: draft.reminder_id ?? mintId(), text, rule, tz: draft.tz ?? tz } }
+  return { reminder: { reminder_id: draft.reminder_id, text, rule, tz: draft.tz } }
 }
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
