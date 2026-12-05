@@ -6,14 +6,12 @@ import {
   Gamepad2,
   MapPin,
   Phone,
-  Sun,
   Wifi,
 } from 'lucide-react-native'
 import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native'
 import { ActionShortcut } from '../components/ui'
 import {
   PrototypeCard,
-  PrototypeListCard,
   PrototypePageTitle,
   PrototypePill,
   PrototypeRow,
@@ -22,6 +20,7 @@ import {
 import { useDesignTokens } from '../design-system/DesignSystemProvider'
 import type { ExistingScreen } from '../navigation/routes'
 import type { LiveLink } from '../capabilities/hooks'
+import { batteryStatus } from './batteryStatus'
 
 interface HomeScreenProps {
   live: LiveLink
@@ -29,17 +28,12 @@ interface HomeScreenProps {
   onOpenRobot: () => void
 }
 
-const REMINDERS = [
-  { name: 'Water the plants', detail: 'Every day · Amina', time: '10:30 AM', tint: 'butter' as const, icon: 'lamp' },
-  { name: 'Evening patrol', detail: 'Every day · Household', time: '7:00 PM', tint: 'lavender' as const, icon: 'wifi' },
-]
-
 export function HomeScreen({ live, onNavigate, onOpenRobot }: HomeScreenProps) {
   const tokens = useDesignTokens()
   const { width: windowWidth } = useWindowDimensions()
   const robotOnline = live.heart.fresh
   const bothConnected = live.brain.fresh && robotOnline
-  const battery = live.battery?.percentage ?? 82
+  const battery = batteryStatus(live)
   const shortcutStyle = { flexBasis: '22%' as const }
   const heroImageHeight = Math.min(
     280,
@@ -56,21 +50,7 @@ export function HomeScreen({ live, onNavigate, onOpenRobot }: HomeScreenProps) {
         gap: tokens.spacing.xl,
       }}
     >
-      <View style={{ gap: tokens.spacing.xs }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-          <Sun size={17} color={tokens.colors.warning} />
-          <Text
-            style={{
-              color: tokens.colors.textSecondary,
-              fontFamily: tokens.typography.fontFamily.semibold,
-              fontSize: tokens.typography.sizes.label,
-            }}
-          >
-            Wednesday, 25 November
-          </Text>
-        </View>
-        <PrototypePageTitle>Good morning, Amina.</PrototypePageTitle>
-      </View>
+      <PrototypePageTitle>Home</PrototypePageTitle>
 
       <Pressable
         accessibilityRole="button"
@@ -110,10 +90,10 @@ export function HomeScreen({ live, onNavigate, onOpenRobot }: HomeScreenProps) {
             }}
           >
             <PrototypePill dotColor={robotOnline ? tokens.colors.success : tokens.colors.warning}>
-              {robotOnline ? 'Mio online' : 'Last known'}
+              {robotOnline ? 'Mio online' : live.heart.lastSeenAtMs !== undefined ? 'Mio offline' : 'Mio status unknown'}
             </PrototypePill>
             <PrototypePill tone="plain" icon={<Battery size={15} color={tokens.colors.text} />}>
-              {`${Math.round(battery)}%`}
+              {battery.label}
             </PrototypePill>
           </View>
         </View>
@@ -137,7 +117,7 @@ export function HomeScreen({ live, onNavigate, onOpenRobot }: HomeScreenProps) {
                 fontSize: tokens.typography.sizes.status,
               }}
             >
-              {robotOnline ? 'Mio is resting' : 'Last seen resting'}
+              {battery.charging ? 'Mio is charging' : 'Activity unknown'}
             </Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <MapPin size={14} color={tokens.colors.textSecondary} />
@@ -148,7 +128,7 @@ export function HomeScreen({ live, onNavigate, onOpenRobot }: HomeScreenProps) {
                   fontSize: tokens.typography.sizes.caption,
                 }}
               >
-                Living room
+                Room unknown
               </Text>
             </View>
           </View>
@@ -199,40 +179,6 @@ export function HomeScreen({ live, onNavigate, onOpenRobot }: HomeScreenProps) {
             style={shortcutStyle}
           />
         </View>
-      </View>
-
-      <View style={{ gap: tokens.spacing.sm }}>
-        <PrototypeSectionTitle
-          title="Coming up"
-          action="Schedule"
-          onAction={() => onNavigate('schedule')}
-        />
-        <PrototypeListCard>
-          {REMINDERS.map((item, index) => (
-            <PrototypeRow
-              key={item.name}
-              icon={item.icon === 'wifi'
-                ? <Wifi size={20} color={tokens.colors.text} />
-                : <CalendarDays size={20} color={tokens.colors.text} />}
-              title={item.name}
-              detail={item.detail}
-              tint={item.tint}
-              onPress={() => onNavigate('schedule')}
-              last={index === REMINDERS.length - 1}
-              end={
-                <Text
-                  style={{
-                    color: tokens.colors.text,
-                    fontFamily: tokens.typography.fontFamily.semibold,
-                    fontSize: tokens.typography.sizes.caption,
-                  }}
-                >
-                  {item.time}
-                </Text>
-              }
-            />
-          ))}
-        </PrototypeListCard>
       </View>
 
       <PrototypeCard style={{ paddingVertical: tokens.spacing.xs, paddingHorizontal: tokens.spacing.md }}>
