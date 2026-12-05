@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native'
 import { Capability } from './Capability'
 import { PrototypeCard, PrototypeSectionTitle } from './prototype/Primitives'
 import { useDesignTokens } from '../design-system/DesignSystemProvider'
-import { commandState } from '../capabilities/merge'
+import { commandState, stopState } from '../capabilities/merge'
 import { useCapabilities, type LiveLink } from '../capabilities/hooks'
 import { describeDock, describePatrol } from '../robot/runs'
 import { HeartCapabilities, Topics, generateUlid } from '../protocol'
@@ -41,8 +41,8 @@ export function RunControls({ live }: { live: LiveLink }) {
   }
 
   const startPatrol = () => {
-    if (places.length < 2) {
-      setOutcome('Pick at least two places.')
+    if (places.length === 0) {
+      setOutcome('Pick at least one place.')
       return
     }
     void send(
@@ -108,12 +108,12 @@ export function RunControls({ live }: { live: LiveLink }) {
           )
         })}
       </View>
-      <Capability name={`Patrol · ${places.length} places`} title="Start patrol" state={patrolling} onPress={startPatrol} />
+      <Capability name={`Patrol · ${places.length} place${places.length === 1 ? '' : 's'}`} title="Start patrol" state={patrolling} onPress={startPatrol} />
       {patrolActive && (
         <Capability
           name="Current patrol"
           title="Stop patrol"
-          state={patrolling}
+          state={stopState(linkUp)}
           onPress={() => void send(() => live.command(Topics.PATROL_STOP, { patrol_id: patrol.patrol_id }), 'Accepted — Mio is stopping.')}
         />
       )}

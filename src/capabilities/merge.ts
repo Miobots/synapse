@@ -113,3 +113,12 @@ export function commandState(items: RenderedCapability[], id: string, linkUp: bo
   if (!linkUp) return { status: 'unavailable', reason: REASON_FOR_HALF.brain }
   return items.find((item) => item.id === id)?.state ?? { status: 'unavailable', reason: "Mio hasn't said it can do this." }
 }
+
+/**
+ * The state of a control that stops something the robot is doing. It needs the link and nothing
+ * else: a fault that takes the capability away is exactly when stopping matters, and the robot
+ * itself decides whether it can.
+ */
+export function stopState(linkUp: boolean): CapabilityState {
+  return linkUp ? { status: 'available' } : { status: 'unavailable', reason: REASON_FOR_HALF.brain }
+}

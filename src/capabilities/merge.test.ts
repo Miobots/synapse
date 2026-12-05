@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { commandState, mergeCapabilities } from './merge.ts'
+import { commandState, mergeCapabilities, stopState } from './merge.ts'
 import { halfOf, presentationFor } from './catalog.ts'
 import { HeartCapabilities, BrainCapabilities, type CapabilityStatus } from '../protocol/index.ts'
 
@@ -152,5 +152,14 @@ describe('commandState', () => {
     const live = mergeCapabilities({ heart: { fresh: true }, brain: { fresh: true }, capabilities }).items
     assert.deepEqual(commandState(live, HeartCapabilities.DOCKING, true), { status: 'available' })
     assert.equal(commandState(live, HeartCapabilities.PATROL, true).status, 'unavailable')
+  })
+})
+
+describe('stopping a run', () => {
+  it('is usable whenever the link is up, even with the capability unavailable for a fault', () => {
+    const faulted = [{ id: HeartCapabilities.PATROL, state: { status: 'unavailable', reason: 'TIP_OVER' } }] as never
+    assert.equal(commandState(faulted, HeartCapabilities.PATROL, true).status, 'unavailable')
+    assert.deepEqual(stopState(true), { status: 'available' })
+    assert.equal(stopState(false).status, 'unavailable')
   })
 })
