@@ -7,7 +7,20 @@ import { useCapabilities, type LiveLink } from '../capabilities/hooks'
 import { useDesignTokens } from '../design-system/DesignSystemProvider'
 import { CapabilityStateText } from '../components/CapabilityStateText'
 import { PrototypeBanner, PrototypeButton, PrototypeCard } from '../components/prototype/Primitives'
-import { STREAM_FAILED, afterRequest, atTime, timeLeft, viewBlockReason, viewerHtml, type ViewState } from '../view/state'
+import {
+  TICKET_REFUSED,
+  afterRequest,
+  atTime,
+  onViewerMessage,
+  openStream,
+  streamOrigin,
+  streamVerdict,
+  timeLeft,
+  viewBlockReason,
+  viewerHtml,
+  type StreamReport,
+  type ViewState,
+} from '../view/state'
 
 /**
  * SIM.H7 / UC-5 — what Brian sees, live.
@@ -15,7 +28,7 @@ import { STREAM_FAILED, afterRequest, atTime, timeLeft, viewBlockReason, viewerH
  * The app asks the Brain; the Brain gets the robot to accept a ten-minute ticket; the picture then
  * comes straight from the robot on the home Wi-Fi (MJPEG in a WebView `<img>`, which React Native's
  * own Image cannot play on Android). The app decides nothing: every refusal shown is the Brain's or
- * the robot's own words.
+ * the robot's own words. "Live" is shown only while pictures keep arriving.
  */
 export function CameraScreen({ live }: { live: LiveLink }) {
   const tokens = useDesignTokens()
@@ -25,13 +38,16 @@ export function CameraScreen({ live }: { live: LiveLink }) {
   const { command } = live
 
   const [state, setState] = useState<ViewState>({ phase: 'idle' })
-  const [streamError, setStreamError] = useState(false)
+  const [report, setReport] = useState<StreamReport>(() => openStream(Date.now()))
+  // One automatic re-ask when the robot refuses the ticket; a second refusal is shown, not looped on.
+  const [reasked, setReasked] = useState(false)
   const [now, setNow] = useState(() => Date.now())
 
   const watch = useCallback(async () => {
-    setStreamError(false)
     setState({ phase: 'asking' })
-    setState(afterRequest(await command(Topics.VIEW_REQUEST, {})))
+    const outcome = await command(Topics.VIEW_REQUEST, {})
+    setReport(openStream(Date.now()))
+    setState(afterRequest(outcome))
   }, [command])
 
   // The countdown, and the end of the view when the ticket runs out: the robot closes the stream
@@ -42,6 +58,15 @@ export function CameraScreen({ live }: { live: LiveLink }) {
     return () => clearInterval(timer)
   }, [state.phase])
   const shown = atTime(state, now)
+  const verdict = shown.phase === 'watching' ? streamVerdict(report, now) : undefined
+  const streaming = verdict !== undefined && verdict.kind !== 'over' && verdict.kind !== 'ticket'
+
+  const ticketRefused = verdict?.kind === 'ticket'
+  useEffect(() => {
+    if (!ticketRefused || reasked) return
+    setReasked(true)
+    void watch()
+  }, [ticketRefused, reasked, watch])
 
   return (
     <ScrollView
@@ -50,19 +75,21 @@ export function CameraScreen({ live }: { live: LiveLink }) {
     >
       <PrototypeCard style={{ gap: tokens.spacing.md }}>
         {camera && <CapabilityStateText state={camera.state} />}
-        {shown.phase === 'watching' && !streamError ? (
+        {shown.phase === 'watching' && streaming ? (
           <View style={{ overflow: 'hidden', borderRadius: tokens.shape.cardRadius, height: 240, backgroundColor: '#000' }}>
             <WebView
               // A new ticket is a new page: the old stream is dropped, not left half-open.
               key={shown.uri}
               originWhitelist={['*']}
-              source={{ html: viewerHtml(shown.uri) }}
+              // The stream's own origin, so the page's fetch of it is same-origin.
+              source={{ html: viewerHtml(shown.uri), baseUrl: streamOrigin(shown.uri) }}
               mixedContentMode="always"
               scrollEnabled={false}
               onMessage={(event) => {
-                if (event.nativeEvent.data === 'error') setStreamError(true)
+                const data = event.nativeEvent.data
+                setReport((current) => onViewerMessage(current, data, Date.now()))
               }}
-              onError={() => setStreamError(true)}
+              onError={() => setReport((current) => onViewerMessage(current, 'error', Date.now()))}
               accessibilityLabel="Live view from Brian's camera"
             />
           </View>
@@ -79,9 +106,10 @@ export function CameraScreen({ live }: { live: LiveLink }) {
             <Camera size={32} color={tokens.colors.textSecondary} />
           </View>
         )}
-        {shown.phase === 'watching' && (
+        {shown.phase === 'watching' && streaming && (
           <Text style={{ color: tokens.colors.textSecondary, fontSize: tokens.typography.sizes.caption }}>
-            Live · {timeLeft(shown.view, now)} · home Wi-Fi only
+            {verdict.kind === 'live' ? 'Live' : verdict.kind === 'connecting' ? 'Connecting…' : 'Not live'} ·{' '}
+            {timeLeft(shown.view, now)} · home Wi-Fi only
           </Text>
         )}
 
@@ -90,7 +118,9 @@ export function CameraScreen({ live }: { live: LiveLink }) {
             {blocked}
           </PrototypeBanner>
         )}
-        {streamError && shown.phase === 'watching' && <PrototypeBanner tone="danger">{STREAM_FAILED}</PrototypeBanner>}
+        {verdict?.kind === 'stale' && <PrototypeBanner tone="warning">{verdict.text}</PrototypeBanner>}
+        {verdict?.kind === 'over' && <PrototypeBanner tone="danger">{verdict.text}</PrototypeBanner>}
+        {verdict?.kind === 'ticket' && reasked && <PrototypeBanner tone="danger">{TICKET_REFUSED}</PrototypeBanner>}
         {(shown.phase === 'refused' || shown.phase === 'failed') && (
           <PrototypeBanner tone="danger">{shown.reason}</PrototypeBanner>
         )}
@@ -99,10 +129,13 @@ export function CameraScreen({ live }: { live: LiveLink }) {
         <PrototypeButton
           // Disabled only with the reason on screen above it, never silently.
           disabled={!!blocked || shown.phase === 'asking'}
-          onPress={watch}
+          onPress={() => {
+            setReasked(false)
+            void watch()
+          }}
           icon={<RefreshCw size={18} color={tokens.colors.onBrand} />}
         >
-          {shown.phase === 'asking' ? 'Asking Brian…' : shown.phase === 'watching' ? 'Refresh' : 'Watch live'}
+          {shown.phase === 'asking' ? 'Asking Brian…' : streaming ? 'Refresh' : 'Watch live'}
         </PrototypeButton>
       </PrototypeCard>
     </ScrollView>
