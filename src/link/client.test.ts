@@ -459,6 +459,15 @@ describe('createBrainLink', () => {
     socket.deliver(newEnvelope({ kind: Kind.EVT, topic: Topics.SYS_DEVICES, payload: { devices: [], killswitch_active: true }, seq: hubSeq }))
     assert.equal(seen.at(-1)!.killswitchActive, true)
 
+    // "Approve on this laptop" (BRAIN_DECISIONS 31): the state comes from sys.devices, the change goes as a CMD.
+    const laptop = { device_id: 'stb-laptop', name: 'stb-laptop', paired_at: '2026-11-18T03:38:05Z', online: true, desktop_approval: true }
+    socket.deliver(newEnvelope({ kind: Kind.EVT, topic: Topics.SYS_DEVICES, payload: { devices: [laptop] }, seq: hubSeq }))
+    assert.equal(seen.at(-1)!.pairedDevices[0]!.desktop_approval, true)
+    void link.command(Topics.SYS_DESKTOP_APPROVAL, { device_id: 'stb-laptop', enabled: false })
+    const switched = decode(socket.sent[socket.sent.length - 1]!)
+    assert.equal(switched.topic, Topics.SYS_DESKTOP_APPROVAL)
+    assert.deepEqual(switched.payload, { device_id: 'stb-laptop', enabled: false })
+
     const outcome = link.command(Topics.SYS_AUDIT, { limit: 50 })
     const sent = decode(socket.sent[socket.sent.length - 1]!)
     const audit = { entries: [{ id: 1, at_ms: 1, event: 'killswitch_on' as const, approved_by: 'synapse-app', prev_hash: '', hash: 'ab' }], chain: { ok: true, checked: 1 } }

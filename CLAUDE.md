@@ -52,7 +52,10 @@ them.
 code. Finding a daemon is not consent to use it.
 
 **The approval card is how the phone approves a laptop action** (BRAIN_DECISIONS 27). The only
-other approver is the laptop's own notification, when its owner turns that on (BRAIN_DECISIONS 30).
+other approver is the laptop's own notification, and only for that laptop's own actions, after a
+human turns on **Approve on this laptop** for it on Devices (`sys.desktop_approval`, BRAIN_DECISIONS
+31). That switch shows `desktop_approval` from `sys.devices`, never an assumed state, and turning it
+on asks for confirmation first, saying what it hands over.
 The card shows the exact arguments, not a summary, and a countdown. A pending approval can only be answered on
 the connection it arrived on, so it is dropped when the link drops.
 
