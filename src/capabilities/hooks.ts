@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ProtocolDefaults, type PosePayload, type BatteryPayload } from '../protocol'
-import { createBrainLink, UNSENT, type LinkSnapshot, type SendCommand } from '../link/client'
+import { ProtocolDefaults, type PosePayload, type BatteryPayload, type PatrolStartPayload } from '../protocol'
+import { createBrainLink, UNSENT, type CommandOutcome, type LinkSnapshot, type SendCommand } from '../link/client'
+import { NO_RUNS } from '../robot/runs'
 import { mergeCapabilities, type CapabilitySources } from './merge'
 import type { OccupancyGrid } from '../map/types'
 
@@ -100,6 +101,13 @@ export interface LiveLink extends CapabilitySources {
   remindersAtMs: LinkSnapshot['remindersAtMs']
   /** Answer one. False when it can no longer be answered (expired, or the link dropped). */
   answerApproval: (approvalId: string, approve: boolean) => boolean
+  /** Alerts as the Brain last described them. Cached across a drop: check `status` before calling them live. */
+  alerts: LinkSnapshot['alerts']
+  /** Ask the Brain to acknowledge an alert; the alert shows `acking` until the Brain confirms. */
+  ackAlert: (alertId: string) => Promise<void>
+  /** The robot's dock run and patrol, last known. */
+  runs: LinkSnapshot['runs']
+  startPatrol: (start: PatrolStartPayload) => Promise<CommandOutcome>
 }
 
 export function useBrainLink(options?: { url?: string; token?: string }): LiveLink {
@@ -109,6 +117,8 @@ export function useBrainLink(options?: { url?: string; token?: string }): LiveLi
     halfAtMs: {},
     approvals: [],
     pairedDevices: [],
+    alerts: {},
+    runs: NO_RUNS,
   })
   const [now, setNow] = useState(() => Date.now())
   const linkRef = useRef<ReturnType<typeof createBrainLink> | null>(null)
@@ -133,6 +143,16 @@ export function useBrainLink(options?: { url?: string; token?: string }): LiveLi
 
   const answerApproval = useCallback(
     (approvalId: string, approve: boolean) => linkRef.current?.answerApproval(approvalId, approve) ?? false,
+    [],
+  )
+
+  const ackAlert = useCallback(
+    async (alertId: string) => linkRef.current?.ackAlert(alertId),
+    [],
+  )
+
+  const startPatrol = useCallback(
+    (start: PatrolStartPayload) => linkRef.current?.startPatrol(start) ?? Promise.resolve(UNSENT),
     [],
   )
 
@@ -172,6 +192,10 @@ export function useBrainLink(options?: { url?: string; token?: string }): LiveLi
       pairedDevices: snapshot.pairedDevices,
       killswitchActive: snapshot.killswitchActive === true,
       answerApproval,
+      alerts: snapshot.alerts,
+      ackAlert,
+      runs: snapshot.runs,
+      startPatrol,
     }
-  }, [snapshot, now, command, answerApproval])
+  }, [snapshot, now, command, answerApproval, ackAlert, startPatrol])
 }

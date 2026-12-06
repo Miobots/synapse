@@ -42,8 +42,16 @@ import {
   decodeCells,
   type TopicName,
   type WelcomePayload,
+  type AlertPayload,
+  type DockFeedbackPayload,
+  type DockResultPayload,
+  type PatrolFeedbackPayload,
+  type PatrolResultPayload,
+  type PatrolStartPayload,
 } from '../protocol/index.ts'
 import { halfOf } from '../capabilities/catalog.ts'
+import { ackPending, ackRefused, reconcileOnConnect, upsertAlert, type AlertFeed } from '../alerts/feed.ts'
+import { NO_RUNS, dockFeedback, dockResult, patrolFeedback, patrolResult, patrolStarted, type Runs } from '../robot/runs.ts'
 import type { OccupancyGrid } from '../map/types.ts'
 
 export type LinkStatus = 'connecting' | 'connected' | 'offline'
@@ -107,6 +115,10 @@ export interface LinkSnapshot {
   pairedDevices: PairedDevice[]
   /** The kill switch, as of the Brain's last `sys.devices` (B5.6). */
   killswitchActive?: boolean
+  /** Alerts as the Brain last described them (S4.1). Kept across a drop; reconciled on reconnect. */
+  alerts: AlertFeed
+  /** The robot's dock run and patrol, from its relayed feedback and results (S4). */
+  runs: Runs
   /**
    * Reminders as the Brain last showed them (S3.1): from `reminder.snapshot`, or the view on a
    * reminder command's ACK. Kept across a drop as a cache, so `remindersAtMs` must be shown with it.
@@ -190,7 +202,15 @@ export function createBrainLink(options: BrainLinkOptions) {
     }, ProtocolDefaults.HEARTBEAT_INTERVAL_MS)
   }
 
-  let snapshot: LinkSnapshot = { status: 'connecting', capabilities: {}, halfAtMs: {}, approvals: [], pairedDevices: [] }
+  let snapshot: LinkSnapshot = {
+    status: 'connecting',
+    capabilities: {},
+    halfAtMs: {},
+    approvals: [],
+    pairedDevices: [],
+    alerts: {},
+    runs: NO_RUNS,
+  }
 
   function publish(next: Partial<LinkSnapshot>): void {
     snapshot = { ...snapshot, ...next }
@@ -289,7 +309,8 @@ export function createBrainLink(options: BrainLinkOptions) {
         if (welcome.accepted) {
           statedRefusal = undefined
           startHeartbeat(ws)
-          publish({ status: 'connected', reason: undefined })
+          // The Brain re-sends every unacknowledged alert now; that set, not our copy, is the truth.
+          publish({ status: 'connected', reason: undefined, alerts: reconcileOnConnect(snapshot.alerts) })
         } else {
           // A refused token is not a transport problem, so say so rather than retrying silently.
           statedRefusal = welcome.reason ?? 'Brain refused the connection.'
@@ -361,6 +382,20 @@ export function createBrainLink(options: BrainLinkOptions) {
 
       if (envelope.topic === Topics.STATE_BATTERY) {
         publish({ battery: envelope.payload as BatteryPayload, batteryAtMs: Date.now() })
+        return
+      }
+
+      // The codec has already checked these payloads against their protocol guards.
+      if (envelope.topic === Topics.ALERT_UPDATE) {
+        publish({ alerts: upsertAlert(snapshot.alerts, envelope.payload as AlertPayload) })
+      } else if (envelope.topic === Topics.DOCK_FEEDBACK) {
+        publish({ runs: dockFeedback(snapshot.runs, envelope.payload as DockFeedbackPayload) })
+      } else if (envelope.topic === Topics.DOCK_RESULT) {
+        publish({ runs: dockResult(snapshot.runs, envelope.payload as DockResultPayload) })
+      } else if (envelope.topic === Topics.PATROL_FEEDBACK) {
+        publish({ runs: patrolFeedback(snapshot.runs, envelope.payload as PatrolFeedbackPayload) })
+      } else if (envelope.topic === Topics.PATROL_RESULT) {
+        publish({ runs: patrolResult(snapshot.runs, envelope.payload as PatrolResultPayload) })
       }
     }
 
@@ -375,6 +410,28 @@ export function createBrainLink(options: BrainLinkOptions) {
       publishApprovals()
       scheduleReconnect(UNREACHABLE)
     }
+  }
+
+  function command<TTopic extends TopicName>(
+    topic: TTopic,
+    payload: PayloadFor<TTopic, unknown>,
+  ): Promise<CommandOutcome> {
+    const ws = socket
+    if (stopped || !ws || snapshot.status !== 'connected') return Promise.resolve(UNSENT)
+    // Share the connection's outbound sequence counter with the heartbeat, exactly as ENVELOPE §6
+    // requires: one counter per connection, not one per topic.
+    const envelope = newEnvelope<TTopic, unknown>({ kind: Kind.CMD, topic, seq: outboundSeq, payload })
+    ws.send(encode(envelope))
+
+    // ponytail: one attempt. ENVELOPE §3 allows three retries on the same `idem_key`; add them
+    // here once a lost ACK is actually seen — until then a second tap is the retry.
+    return new Promise((resolve) => {
+      const timer = setTimeout(
+        () => settle(envelope.corr_id, { status: 'failed', reason: "The Brain didn't answer." }),
+        ProtocolDefaults.DEFAULT_COMMAND_TIMEOUT_MS,
+      )
+      pending.set(envelope.corr_id, { resolve, timer })
+    })
   }
 
   connect()
@@ -405,26 +462,23 @@ export function createBrainLink(options: BrainLinkOptions) {
       ws.send(encode(createAck(request, approve ? { accepted: true } : { accepted: false, reason: 'Rejected on the phone.' }, outboundSeq)))
       return true
     },
-    command<TTopic extends TopicName>(
-      topic: TTopic,
-      payload: PayloadFor<TTopic, unknown>,
-    ): Promise<CommandOutcome> {
-      const ws = socket
-      if (stopped || !ws || snapshot.status !== 'connected') return Promise.resolve(UNSENT)
-      // Share the connection's outbound sequence counter with the heartbeat, exactly as ENVELOPE §6
-      // requires: one counter per connection, not one per topic.
-      const envelope = newEnvelope<TTopic, unknown>({ kind: Kind.CMD, topic, seq: outboundSeq, payload })
-      ws.send(encode(envelope))
-
-      // ponytail: one attempt. ENVELOPE §3 allows three retries on the same `idem_key`; add them
-      // here once a lost ACK is actually seen — until then a second tap is the retry.
-      return new Promise((resolve) => {
-        const timer = setTimeout(
-          () => settle(envelope.corr_id, { status: 'failed', reason: "The Brain didn't answer." }),
-          ProtocolDefaults.DEFAULT_COMMAND_TIMEOUT_MS,
-        )
-        pending.set(envelope.corr_id, { resolve, timer })
-      })
+    command,
+    /**
+     * "I've seen it." Marks the alert pending; only the Brain's `alert.update` with `acked_at_ms`
+     * marks it acknowledged. A refusal or silence puts it back, with the reason.
+     */
+    async ackAlert(alertId: string): Promise<void> {
+      publish({ alerts: ackPending(snapshot.alerts, alertId) })
+      const outcome = await command(Topics.ALERT_ACK, { alert_id: alertId })
+      if (outcome.status !== 'accepted') {
+        publish({ alerts: ackRefused(snapshot.alerts, alertId, outcome.reason ?? 'The Brain said no.') })
+      }
+    },
+    /** Starts a patrol; once accepted, its feedback is shown against the route we sent. */
+    async startPatrol(start: PatrolStartPayload): Promise<CommandOutcome> {
+      const outcome = await command(Topics.PATROL_START, start)
+      if (outcome.status === 'accepted') publish({ runs: patrolStarted(snapshot.runs, start) })
+      return outcome
     },
   }
 }

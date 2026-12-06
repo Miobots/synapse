@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { mergeCapabilities } from './merge.ts'
+import { commandState, mergeCapabilities, stopState } from './merge.ts'
 import { halfOf, presentationFor } from './catalog.ts'
 import { HeartCapabilities, BrainCapabilities, type CapabilityStatus } from '../protocol/index.ts'
 
@@ -140,5 +140,26 @@ describe('capability identity', () => {
   it('renders nothing at all before the first manifest arrives', () => {
     const merged = mergeCapabilities({ heart: gone, brain: gone })
     assert.deepEqual(merged.items, [])
+  })
+})
+
+describe('commandState', () => {
+  it('says the Brain is unreachable when the link is down, robot unreachable when only its half is stale, and never assumes an unannounced capability', () => {
+    const capabilities: Record<string, CapabilityStatus> = { [HeartCapabilities.DOCKING]: { state: 'available' } }
+    const robotGone = mergeCapabilities({ heart: { fresh: false }, brain: { fresh: true }, capabilities }).items
+    assert.deepEqual(commandState(robotGone, HeartCapabilities.DOCKING, false), { status: 'unavailable', reason: "Can't reach the Brain right now." })
+    assert.deepEqual(commandState(robotGone, HeartCapabilities.DOCKING, true), { status: 'unavailable', reason: 'Robot unreachable right now.' })
+    const live = mergeCapabilities({ heart: { fresh: true }, brain: { fresh: true }, capabilities }).items
+    assert.deepEqual(commandState(live, HeartCapabilities.DOCKING, true), { status: 'available' })
+    assert.equal(commandState(live, HeartCapabilities.PATROL, true).status, 'unavailable')
+  })
+})
+
+describe('stopping a run', () => {
+  it('is usable whenever the link is up, even with the capability unavailable for a fault', () => {
+    const faulted = [{ id: HeartCapabilities.PATROL, state: { status: 'unavailable', reason: 'TIP_OVER' } }] as never
+    assert.equal(commandState(faulted, HeartCapabilities.PATROL, true).status, 'unavailable')
+    assert.deepEqual(stopState(true), { status: 'available' })
+    assert.equal(stopState(false).status, 'unavailable')
   })
 })

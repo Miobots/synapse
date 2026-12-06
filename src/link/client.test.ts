@@ -477,6 +477,30 @@ describe('createBrainLink', () => {
     link.stop()
   })
 
+  it('keeps alerts and runs from the wire; an ack waits for the Brain and reverts on refusal (S4)', async () => {
+    const { link, socket } = start()
+    socket.onopen!()
+    socket.deliver(welcome(true))
+    const alert = { alert_id: 'a1', severity: 'critical' as const, code: 'TIP_OVER', text: 'Mio tipped over.', at_ms: 1, count: 1, dedupe_key: 'TIP_OVER' }
+    socket.deliver(newEnvelope({ kind: Kind.EVT, topic: Topics.ALERT_UPDATE, payload: alert, seq: hubSeq }))
+    assert.deepEqual(seen.at(-1)!.alerts.a1, alert)
+
+    const acked = link.ackAlert('a1')
+    assert.equal(seen.at(-1)!.alerts.a1!.acking, true)
+    const sent = decode(socket.sent[socket.sent.length - 1]!)
+    assert.equal(sent.topic, Topics.ALERT_ACK)
+    socket.deliver(newEnvelope({ kind: Kind.ACK, topic: Topics.ALERT_ACK, corr_id: sent.corr_id, payload: { accepted: false, reason: 'Mio is still on its side.' }, seq: hubSeq }))
+    await acked
+    assert.equal(seen.at(-1)!.alerts.a1!.ackError, 'Mio is still on its side.')
+    assert.equal(seen.at(-1)!.alerts.a1!.acked_at_ms, undefined)
+
+    socket.deliver(newEnvelope({ kind: Kind.EVT, topic: Topics.DOCK_FEEDBACK, payload: { action: 'dock', trigger: 'low_battery', phase: 'navigating', attempt: 1 }, seq: hubSeq }))
+    assert.equal(seen.at(-1)!.runs.dock!.trigger, 'low_battery')
+    socket.deliver(newEnvelope({ kind: Kind.EVT, topic: Topics.PATROL_FEEDBACK, payload: { patrol_id: 'p1', lap: 1, waypoint_index: 0 }, seq: hubSeq }))
+    assert.equal(seen.at(-1)!.runs.patrol!.patrol_id, 'p1')
+    link.stop()
+  })
+
   it('keeps the reminders from reminder.snapshot and from a reminder ACK, ignores a malformed one, and keeps them across a drop (S3.1)', async () => {
     const { link, socket } = start()
     socket.onopen!()
