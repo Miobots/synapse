@@ -459,6 +459,15 @@ describe('createBrainLink', () => {
     socket.deliver(newEnvelope({ kind: Kind.EVT, topic: Topics.SYS_DEVICES, payload: { devices: [], killswitch_active: true }, seq: hubSeq }))
     assert.equal(seen.at(-1)!.killswitchActive, true)
 
+    // "Approve on this laptop" (BRAIN_DECISIONS 31): the state comes from sys.devices, the change goes as a CMD.
+    const laptop = { device_id: 'stb-laptop', name: 'stb-laptop', paired_at: '2026-11-18T03:38:05Z', online: true, desktop_approval: true }
+    socket.deliver(newEnvelope({ kind: Kind.EVT, topic: Topics.SYS_DEVICES, payload: { devices: [laptop] }, seq: hubSeq }))
+    assert.equal(seen.at(-1)!.pairedDevices[0]!.desktop_approval, true)
+    void link.command(Topics.SYS_DESKTOP_APPROVAL, { device_id: 'stb-laptop', enabled: false })
+    const switched = decode(socket.sent[socket.sent.length - 1]!)
+    assert.equal(switched.topic, Topics.SYS_DESKTOP_APPROVAL)
+    assert.deepEqual(switched.payload, { device_id: 'stb-laptop', enabled: false })
+
     const outcome = link.command(Topics.SYS_AUDIT, { limit: 50 })
     const sent = decode(socket.sent[socket.sent.length - 1]!)
     const audit = { entries: [{ id: 1, at_ms: 1, event: 'killswitch_on' as const, approved_by: 'synapse-app', prev_hash: '', hash: 'ab' }], chain: { ok: true, checked: 1 } }
@@ -489,6 +498,31 @@ describe('createBrainLink', () => {
     assert.equal(seen.at(-1)!.runs.dock!.trigger, 'low_battery')
     socket.deliver(newEnvelope({ kind: Kind.EVT, topic: Topics.PATROL_FEEDBACK, payload: { patrol_id: 'p1', lap: 1, waypoint_index: 0 }, seq: hubSeq }))
     assert.equal(seen.at(-1)!.runs.patrol!.patrol_id, 'p1')
+    link.stop()
+  })
+
+  it('keeps the reminders from reminder.snapshot and from a reminder ACK, ignores a malformed one, and keeps them across a drop (S3.1)', async () => {
+    const { link, socket } = start()
+    socket.onopen!()
+    socket.deliver(welcome(true))
+    const view = { reminders: [{ reminder_id: '01A', text: 'tea', rule: { freq: 'daily' as const, time: '17:00' }, tz: 'Asia/Karachi', next_due_ms: 5 }], firings: [] }
+    socket.deliver(newEnvelope({ kind: Kind.EVT, topic: Topics.REMINDER_SNAPSHOT, payload: view, seq: hubSeq }))
+    assert.deepEqual(seen.at(-1)!.reminders, view)
+    assert.equal(typeof seen.at(-1)!.remindersAtMs, 'number')
+
+    socket.deliver(newEnvelope({ kind: Kind.EVT, topic: Topics.REMINDER_SNAPSHOT, payload: { reminders: [{ reminder_id: '01A' }], firings: [] } as never, seq: hubSeq }))
+    assert.deepEqual(seen.at(-1)!.reminders, view)
+
+    const outcome = link.command(Topics.REMINDER_DELETE, { reminder_id: '01A' })
+    const sent = decode(socket.sent[socket.sent.length - 1]!)
+    const after = { reminders: [], firings: [] }
+    socket.deliver(newEnvelope({ kind: Kind.ACK, topic: Topics.REMINDER_DELETE, corr_id: sent.corr_id, payload: { accepted: true, reminders: after }, seq: hubSeq }))
+    assert.deepEqual(await outcome, { status: 'accepted' })
+    assert.deepEqual(seen.at(-1)!.reminders, after)
+
+    socket.close()
+    assert.equal(seen.at(-1)!.status, 'offline')
+    assert.deepEqual(seen.at(-1)!.reminders, after, 'a cache, shown with its time, not dropped')
     link.stop()
   })
 })

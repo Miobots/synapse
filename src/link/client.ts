@@ -25,7 +25,11 @@ import {
   type PairedDevice,
   isDevicesPayload,
   isAuditView,
+  isReminderView,
   type AuditView,
+  isLiveView,
+  type LiveView,
+  type ReminderView,
   type Envelope,
   type CapabilityManifestPayload,
   type CapabilityStatus,
@@ -68,7 +72,7 @@ export type SendCommand = <TTopic extends TopicName>(
 /** How a command ended. Only `accepted` means the Brain took it — and even that is not "finished". */
 export type CommandOutcome =
   /** `name` is set when the ACK names a device, as the answer to `sys.pair_confirm` does. */
-  | { status: 'accepted'; name?: string; audit?: AuditView }
+  | { status: 'accepted'; name?: string; audit?: AuditView; view?: LiveView }
   /** The Brain, or the robot behind it, said no. `reason` is the publisher's own word for why. */
   | { status: 'rejected'; reason?: string }
   /** Nobody answered: the wire was down, dropped, or the ACK never came. `reason` is plain words. */
@@ -115,6 +119,12 @@ export interface LinkSnapshot {
   alerts: AlertFeed
   /** The robot's dock run and patrol, from its relayed feedback and results (S4). */
   runs: Runs
+  /**
+   * Reminders as the Brain last showed them (S3.1): from `reminder.snapshot`, or the view on a
+   * reminder command's ACK. Kept across a drop as a cache, so `remindersAtMs` must be shown with it.
+   */
+  reminders?: ReminderView
+  remindersAtMs?: number
 }
 
 export interface BrainLinkOptions {
@@ -312,10 +322,12 @@ export function createBrainLink(options: BrainLinkOptions) {
 
       if (envelope.kind === Kind.ACK) {
         const ack = envelope.payload as AckPayload
+        // The Brain answers a reminder command with the whole view; it is the newest truth there is.
+        if (ack.accepted && isReminderView(ack.reminders)) publish({ reminders: ack.reminders, remindersAtMs: Date.now() })
         settle(
           envelope.corr_id,
           ack.accepted
-            ? { status: 'accepted', ...(ack.name ? { name: ack.name } : {}), ...(isAuditView(ack.audit) ? { audit: ack.audit } : {}) }
+            ? { status: 'accepted', ...(ack.name ? { name: ack.name } : {}), ...(isAuditView(ack.audit) ? { audit: ack.audit } : {}), ...(isLiveView(ack.view) ? { view: ack.view } : {}) }
             : { status: 'rejected', reason: ack.reason },
         )
         return
@@ -353,6 +365,11 @@ export function createBrainLink(options: BrainLinkOptions) {
         if (isDevicesPayload(envelope.payload)) {
           publish({ pairedDevices: envelope.payload.devices, killswitchActive: envelope.payload.killswitch_active === true })
         }
+        return
+      }
+
+      if (envelope.topic === Topics.REMINDER_SNAPSHOT) {
+        if (isReminderView(envelope.payload)) publish({ reminders: envelope.payload, remindersAtMs: Date.now() })
         return
       }
 

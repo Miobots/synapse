@@ -33,7 +33,7 @@ export function ActivityHubScreen({ live, onNavigate }: ActivityHubScreenProps) 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         <QuickLink label="Approvals" icon={<Shield size={18} color={tokens.colors.brand} />} onPress={() => onNavigate('approvals')} />
         <QuickLink label="Memory" icon={<Bell size={18} color={tokens.colors.brand} />} onPress={() => onNavigate('memory')} />
-        <QuickLink label="Tasks" icon={<ClipboardList size={18} color={tokens.colors.brand} />} onPress={() => onNavigate('tasks')} />
+        <QuickLink label="Reminders" icon={<ClipboardList size={18} color={tokens.colors.brand} />} onPress={() => onNavigate('tasks')} />
         <QuickLink label="Audit" icon={<FileText size={18} color={tokens.colors.brand} />} onPress={() => onNavigate('audit')} />
       </View>
 

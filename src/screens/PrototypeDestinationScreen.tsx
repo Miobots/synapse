@@ -17,7 +17,6 @@ import {
   PhoneCall,
   Shield,
   Users,
-  Video,
   Wifi,
 } from 'lucide-react-native'
 import { Image, ScrollView, Switch, Text, View } from 'react-native'
@@ -108,15 +107,6 @@ export function PrototypeDestinationScreen({
           tone: 'lavender' as const,
           heading: 'Pair Mio with your household',
           description: 'Household setup is not available yet. Laptop pairing is separate.',
-        }
-      case 'tasks':
-      case 'schedule':
-        return {
-          title: 'Schedule',
-          icon: <CalendarDays size={21} color={tokens.colors.text} />,
-          tone: 'butter' as const,
-          heading: 'Coming up',
-          description: 'Preview schedule · Sample reminders',
         }
       case 'notifications':
         return {
@@ -209,23 +199,6 @@ export function PrototypeDestinationScreen({
             Stop Mio
           </PrototypeButton>
         </PrototypeCard>
-      ) : route === 'camera' ? (
-        <PrototypeCard style={{ gap: tokens.spacing.md }}>
-          <View style={{ overflow: 'hidden', borderRadius: tokens.shape.cardRadius }}>
-            <Image
-              source={require('../../assets/design-reference/living-room.webp')}
-              resizeMode="cover"
-              style={{ width: '100%', height: 220 }}
-              accessibilityLabel="Sample view from Mio in the living room"
-            />
-            <Text style={{ padding: 10, color: tokens.colors.textSecondary, fontSize: tokens.typography.sizes.caption }}>
-              Living room · sample feed
-            </Text>
-          </View>
-          <PrototypeButton disabled icon={<Video size={18} color={tokens.colors.textSecondary} />}>
-            Start recording
-          </PrototypeButton>
-        </PrototypeCard>
       ) : route === 'call' ? (
         <PrototypeCard style={{ gap: tokens.spacing.md }}>
           <PrototypeRow
@@ -240,27 +213,6 @@ export function PrototypeDestinationScreen({
           </PrototypeButton>
           <PrototypeBanner tone="info">Calling is unavailable; this preview will not connect to a microphone or speaker.</PrototypeBanner>
         </PrototypeCard>
-      ) : route === 'schedule' || route === 'tasks' ? (
-        <>
-          <PrototypeBanner tone="info">Illustrative schedule only; no schedule service is connected.</PrototypeBanner>
-          <PrototypeListCard>
-            <PrototypeRow
-              icon={<CalendarDays size={20} color={tokens.colors.text} />}
-              tint="butter"
-              title="Water the plants"
-              detail="Every day · Amina"
-              end={<Text style={{ color: tokens.colors.text, fontSize: tokens.typography.sizes.caption }}>10:30 AM</Text>}
-            />
-            <PrototypeRow
-              icon={<Wifi size={20} color={tokens.colors.text} />}
-              tint="lavender"
-              title="Evening patrol"
-              detail="Every day · Household"
-              end={<Text style={{ color: tokens.colors.text, fontSize: tokens.typography.sizes.caption }}>7:00 PM</Text>}
-              last
-            />
-          </PrototypeListCard>
-        </>
       ) : (
         <PrototypeCard style={{ gap: tokens.spacing.md }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: tokens.spacing.md }}>
