@@ -22,6 +22,7 @@ export const CAPABILITY_PRESENTATION: Record<string, CapabilityPresentation> = {
   [HeartCapabilities.DOCKING]: { label: 'Docking', action: 'Dock', half: 'heart' },
   [HeartCapabilities.RECORDING]: { label: 'Recording', action: 'Start recording', half: 'heart' },
   [HeartCapabilities.LOCAL_VOICE]: { label: 'Local voice', action: 'Speak', half: 'heart' },
+  [HeartCapabilities.CAMERA_VIEW]: { label: 'Live camera', action: 'Watch', half: 'heart' },
   [HeartCapabilities.ROBOT_HEALTH]: { label: 'Robot health', action: 'Check health', half: 'heart' },
   [BrainCapabilities.SMART_HOME]: { label: 'Smart home', action: 'Control home', half: 'brain' },
   [BrainCapabilities.LAPTOP_DAEMON]: { label: 'Laptop daemon', action: 'Talk to laptop', half: 'brain' },

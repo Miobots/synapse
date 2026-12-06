@@ -6,6 +6,7 @@ import { DesignSystemProvider, useDesignTokens } from '../design-system'
 import { AppText, BottomSheet } from '../components/ui'
 import { useTheme } from '../context/ThemeContext'
 import { HomeScreen } from '../screens/HomeScreen'
+import { CameraScreen } from '../screens/CameraScreen'
 import { MapScreen } from '../screens/MapScreen'
 import { DevicesScreen } from '../screens/DevicesScreen'
 import { RemindersScreen } from '../screens/RemindersScreen'
@@ -156,6 +157,7 @@ function ShellNavigation({
         {route === 'activity' && <ActivityHubScreen onNavigate={navigate} />}
         {route === 'household' && <HouseholdHubScreen onNavigate={navigate} />}
         {route === 'map' && <MapScreen live={live} />}
+        {route === 'camera' && <CameraScreen live={live} />}
         {(route === 'devices' || route === 'audit') && (
           <DevicesScreen
             live={live}
@@ -170,6 +172,7 @@ function ShellNavigation({
           route !== 'activity' &&
           route !== 'household' &&
           route !== 'map' &&
+          route !== 'camera' &&
           route !== 'devices' &&
           route !== 'audit' &&
           route !== 'schedule' &&

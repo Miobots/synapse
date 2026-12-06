@@ -27,6 +27,8 @@ import {
   isAuditView,
   isReminderView,
   type AuditView,
+  isLiveView,
+  type LiveView,
   type ReminderView,
   type Envelope,
   type CapabilityManifestPayload,
@@ -62,7 +64,7 @@ export type SendCommand = <TTopic extends TopicName>(
 /** How a command ended. Only `accepted` means the Brain took it — and even that is not "finished". */
 export type CommandOutcome =
   /** `name` is set when the ACK names a device, as the answer to `sys.pair_confirm` does. */
-  | { status: 'accepted'; name?: string; audit?: AuditView }
+  | { status: 'accepted'; name?: string; audit?: AuditView; view?: LiveView }
   /** The Brain, or the robot behind it, said no. `reason` is the publisher's own word for why. */
   | { status: 'rejected'; reason?: string }
   /** Nobody answered: the wire was down, dropped, or the ACK never came. `reason` is plain words. */
@@ -304,7 +306,7 @@ export function createBrainLink(options: BrainLinkOptions) {
         settle(
           envelope.corr_id,
           ack.accepted
-            ? { status: 'accepted', ...(ack.name ? { name: ack.name } : {}), ...(isAuditView(ack.audit) ? { audit: ack.audit } : {}) }
+            ? { status: 'accepted', ...(ack.name ? { name: ack.name } : {}), ...(isAuditView(ack.audit) ? { audit: ack.audit } : {}), ...(isLiveView(ack.view) ? { view: ack.view } : {}) }
             : { status: 'rejected', reason: ack.reason },
         )
         return

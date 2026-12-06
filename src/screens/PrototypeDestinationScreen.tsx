@@ -17,7 +17,6 @@ import {
   PhoneCall,
   Shield,
   Users,
-  Video,
   Wifi,
 } from 'lucide-react-native'
 import { Image, ScrollView, Switch, Text, View } from 'react-native'
@@ -198,23 +197,6 @@ export function PrototypeDestinationScreen({
           </View>
           <PrototypeButton variant="danger" disabled icon={<PhoneCall size={18} color={tokens.colors.textSecondary} />}>
             Stop Mio
-          </PrototypeButton>
-        </PrototypeCard>
-      ) : route === 'camera' ? (
-        <PrototypeCard style={{ gap: tokens.spacing.md }}>
-          <View style={{ overflow: 'hidden', borderRadius: tokens.shape.cardRadius }}>
-            <Image
-              source={require('../../assets/design-reference/living-room.webp')}
-              resizeMode="cover"
-              style={{ width: '100%', height: 220 }}
-              accessibilityLabel="Sample view from Mio in the living room"
-            />
-            <Text style={{ padding: 10, color: tokens.colors.textSecondary, fontSize: tokens.typography.sizes.caption }}>
-              Living room · sample feed
-            </Text>
-          </View>
-          <PrototypeButton disabled icon={<Video size={18} color={tokens.colors.textSecondary} />}>
-            Start recording
           </PrototypeButton>
         </PrototypeCard>
       ) : route === 'call' ? (
