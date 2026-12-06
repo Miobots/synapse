@@ -108,15 +108,6 @@ export function PrototypeDestinationScreen({
           heading: 'Pair Mio with your household',
           description: 'Household setup is not available yet. Laptop pairing is separate.',
         }
-      case 'tasks':
-      case 'schedule':
-        return {
-          title: 'Schedule',
-          icon: <CalendarDays size={21} color={tokens.colors.text} />,
-          tone: 'butter' as const,
-          heading: 'Coming up',
-          description: 'Preview schedule · Sample reminders',
-        }
       case 'notifications':
         return {
           title: 'Notifications',
@@ -222,27 +213,6 @@ export function PrototypeDestinationScreen({
           </PrototypeButton>
           <PrototypeBanner tone="info">Calling is unavailable; this preview will not connect to a microphone or speaker.</PrototypeBanner>
         </PrototypeCard>
-      ) : route === 'schedule' || route === 'tasks' ? (
-        <>
-          <PrototypeBanner tone="info">Illustrative schedule only; no schedule service is connected.</PrototypeBanner>
-          <PrototypeListCard>
-            <PrototypeRow
-              icon={<CalendarDays size={20} color={tokens.colors.text} />}
-              tint="butter"
-              title="Water the plants"
-              detail="Every day · Amina"
-              end={<Text style={{ color: tokens.colors.text, fontSize: tokens.typography.sizes.caption }}>10:30 AM</Text>}
-            />
-            <PrototypeRow
-              icon={<Wifi size={20} color={tokens.colors.text} />}
-              tint="lavender"
-              title="Evening patrol"
-              detail="Every day · Household"
-              end={<Text style={{ color: tokens.colors.text, fontSize: tokens.typography.sizes.caption }}>7:00 PM</Text>}
-              last
-            />
-          </PrototypeListCard>
-        </>
       ) : (
         <PrototypeCard style={{ gap: tokens.spacing.md }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: tokens.spacing.md }}>

@@ -9,6 +9,7 @@ import { HomeScreen } from '../screens/HomeScreen'
 import { CameraScreen } from '../screens/CameraScreen'
 import { MapScreen } from '../screens/MapScreen'
 import { DevicesScreen } from '../screens/DevicesScreen'
+import { RemindersScreen } from '../screens/RemindersScreen'
 import { RobotHubScreen } from '../screens/RobotHubScreen'
 import { ActivityHubScreen } from '../screens/ActivityHubScreen'
 import { HouseholdHubScreen } from '../screens/HouseholdHubScreen'
@@ -165,6 +166,7 @@ function ShellNavigation({
             onNavigate={navigate}
           />
         )}
+        {(route === 'schedule' || route === 'tasks') && <RemindersScreen live={live} />}
         {route !== 'home' &&
           route !== 'robot' &&
           route !== 'activity' &&
@@ -172,7 +174,9 @@ function ShellNavigation({
           route !== 'map' &&
           route !== 'camera' &&
           route !== 'devices' &&
-          route !== 'audit' && (
+          route !== 'audit' &&
+          route !== 'schedule' &&
+          route !== 'tasks' && (
             <PrototypeDestinationScreen
               route={route}
               live={live}

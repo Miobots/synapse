@@ -25,9 +25,11 @@ import {
   type PairedDevice,
   isDevicesPayload,
   isAuditView,
+  isReminderView,
   type AuditView,
   isLiveView,
   type LiveView,
+  type ReminderView,
   type Envelope,
   type CapabilityManifestPayload,
   type CapabilityStatus,
@@ -105,6 +107,12 @@ export interface LinkSnapshot {
   pairedDevices: PairedDevice[]
   /** The kill switch, as of the Brain's last `sys.devices` (B5.6). */
   killswitchActive?: boolean
+  /**
+   * Reminders as the Brain last showed them (S3.1): from `reminder.snapshot`, or the view on a
+   * reminder command's ACK. Kept across a drop as a cache, so `remindersAtMs` must be shown with it.
+   */
+  reminders?: ReminderView
+  remindersAtMs?: number
 }
 
 export interface BrainLinkOptions {
@@ -293,6 +301,8 @@ export function createBrainLink(options: BrainLinkOptions) {
 
       if (envelope.kind === Kind.ACK) {
         const ack = envelope.payload as AckPayload
+        // The Brain answers a reminder command with the whole view; it is the newest truth there is.
+        if (ack.accepted && isReminderView(ack.reminders)) publish({ reminders: ack.reminders, remindersAtMs: Date.now() })
         settle(
           envelope.corr_id,
           ack.accepted
@@ -334,6 +344,11 @@ export function createBrainLink(options: BrainLinkOptions) {
         if (isDevicesPayload(envelope.payload)) {
           publish({ pairedDevices: envelope.payload.devices, killswitchActive: envelope.payload.killswitch_active === true })
         }
+        return
+      }
+
+      if (envelope.topic === Topics.REMINDER_SNAPSHOT) {
+        if (isReminderView(envelope.payload)) publish({ reminders: envelope.payload, remindersAtMs: Date.now() })
         return
       }
 
