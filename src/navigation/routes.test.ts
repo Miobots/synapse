@@ -39,4 +39,6 @@ test('nested destinations have dedicated header titles', () => {
   assert.equal(headerTitleForRoute('audit'), 'Activity log')
   assert.equal(headerTitleForRoute('setup'), 'Setup')
   assert.equal(headerTitleForRoute('privacy'), 'Privacy')
+  assert.equal(headerTitleForRoute('schedule'), 'Reminders')
+  assert.equal(headerTitleForRoute('tasks'), 'Reminders')
 })

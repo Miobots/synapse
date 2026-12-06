@@ -95,6 +95,9 @@ export interface LiveLink extends CapabilitySources {
   killswitchActive: boolean
   /** Requests waiting for a tap (S5.1). */
   approvals: LinkSnapshot['approvals']
+  /** Reminders as the Brain last showed them, and when (S3.1). A cache while the link is down. */
+  reminders: LinkSnapshot['reminders']
+  remindersAtMs: LinkSnapshot['remindersAtMs']
   /** Answer one. False when it can no longer be answered (expired, or the link dropped). */
   answerApproval: (approvalId: string, approve: boolean) => boolean
 }
@@ -164,6 +167,8 @@ export function useBrainLink(options?: { url?: string; token?: string }): LiveLi
       reason: snapshot.reason,
       command,
       approvals: snapshot.approvals,
+      reminders: snapshot.reminders,
+      remindersAtMs: snapshot.remindersAtMs,
       pairedDevices: snapshot.pairedDevices,
       killswitchActive: snapshot.killswitchActive === true,
       answerApproval,

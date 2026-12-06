@@ -8,6 +8,7 @@ import { useTheme } from '../context/ThemeContext'
 import { HomeScreen } from '../screens/HomeScreen'
 import { MapScreen } from '../screens/MapScreen'
 import { DevicesScreen } from '../screens/DevicesScreen'
+import { RemindersScreen } from '../screens/RemindersScreen'
 import { RobotHubScreen } from '../screens/RobotHubScreen'
 import { ActivityHubScreen } from '../screens/ActivityHubScreen'
 import { HouseholdHubScreen } from '../screens/HouseholdHubScreen'
@@ -163,13 +164,16 @@ function ShellNavigation({
             onNavigate={navigate}
           />
         )}
+        {(route === 'schedule' || route === 'tasks') && <RemindersScreen live={live} />}
         {route !== 'home' &&
           route !== 'robot' &&
           route !== 'activity' &&
           route !== 'household' &&
           route !== 'map' &&
           route !== 'devices' &&
-          route !== 'audit' && (
+          route !== 'audit' &&
+          route !== 'schedule' &&
+          route !== 'tasks' && (
             <PrototypeDestinationScreen
               route={route}
               live={live}
